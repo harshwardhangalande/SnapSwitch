@@ -1,0 +1,165 @@
+import Foundation
+
+public enum HotkeyInputEvent: Sendable, Equatable {
+    case nextPressed(windowCount: Int)
+    case prevPressed(windowCount: Int)
+    case moveSelection(delta: Int)
+    case rowHovered(index: Int)
+    case rowClicked(index: Int)
+    case commitCurrentPressed
+    case cancelPressed
+    case modifierReleased
+    case apparitionTimerFired
+}
+
+public enum HotkeyEffect: Sendable, Equatable {
+    case startApparitionTimer(delayMs: Int)
+    case cancelApparitionTimer
+    case showSwitcher(selectedIndex: Int)
+    case updateSelection(selectedIndex: Int)
+    case hideAndCommit(selectedIndex: Int)
+    case hideAndCancel
+}
+
+public struct HotkeyStateMachine: Sendable, Equatable {
+    public enum Phase: Sendable, Equatable {
+        case idle
+        case pendingShow(selectedIndex: Int, windowCount: Int)
+        case visible(selectedIndex: Int, windowCount: Int)
+    }
+
+    public private(set) var phase: Phase = .idle
+    public var apparitionDelayMs: Int
+
+    public init(apparitionDelayMs: Int = 0) {
+        self.apparitionDelayMs = max(0, apparitionDelayMs)
+    }
+
+    public var isSessionActive: Bool {
+        phase != .idle
+    }
+
+    public var isVisible: Bool {
+        if case .visible = phase { return true }
+        return false
+    }
+
+    public var selectedIndex: Int? {
+        switch phase {
+        case .idle:
+            return nil
+        case let .pendingShow(index, _), let .visible(index, _):
+            return index
+        }
+    }
+
+    public mutating func handle(_ event: HotkeyInputEvent) -> [HotkeyEffect] {
+        switch event {
+        case let .nextPressed(windowCount):
+            return handleStep(step: 1, windowCount: windowCount)
+
+        case let .prevPressed(windowCount):
+            return handleStep(step: -1, windowCount: windowCount)
+
+        case let .moveSelection(delta):
+            guard case let .visible(selectedIndex, windowCount) = phase, windowCount > 0 else {
+                return []
+            }
+            let next = wrappedIndex(selectedIndex + delta, count: windowCount)
+            phase = .visible(selectedIndex: next, windowCount: windowCount)
+            return [.updateSelection(selectedIndex: next)]
+
+        case let .rowHovered(index):
+            guard case let .visible(_, windowCount) = phase, index >= 0 && index < windowCount else {
+                return []
+            }
+            phase = .visible(selectedIndex: index, windowCount: windowCount)
+            return [.updateSelection(selectedIndex: index)]
+
+        case let .rowClicked(index):
+            guard case let .visible(_, windowCount) = phase, index >= 0 && index < windowCount else {
+                return []
+            }
+            phase = .idle
+            return [.hideAndCommit(selectedIndex: index)]
+
+        case .commitCurrentPressed:
+            switch phase {
+            case .idle:
+                return []
+            case let .pendingShow(selectedIndex, _):
+                phase = .idle
+                return [.cancelApparitionTimer, .hideAndCommit(selectedIndex: selectedIndex)]
+            case let .visible(selectedIndex, _):
+                phase = .idle
+                return [.hideAndCommit(selectedIndex: selectedIndex)]
+            }
+
+        case .cancelPressed:
+            switch phase {
+            case .idle:
+                return []
+            case .pendingShow:
+                phase = .idle
+                return [.cancelApparitionTimer]
+            case .visible:
+                phase = .idle
+                return [.hideAndCancel]
+            }
+
+        case .modifierReleased:
+            switch phase {
+            case .idle:
+                return []
+            case let .pendingShow(selectedIndex, _):
+                phase = .idle
+                return [.cancelApparitionTimer, .hideAndCommit(selectedIndex: selectedIndex)]
+            case let .visible(selectedIndex, _):
+                phase = .idle
+                return [.hideAndCommit(selectedIndex: selectedIndex)]
+            }
+
+        case .apparitionTimerFired:
+            guard case let .pendingShow(selectedIndex, windowCount) = phase else {
+                return []
+            }
+            phase = .visible(selectedIndex: selectedIndex, windowCount: windowCount)
+            return [.showSwitcher(selectedIndex: selectedIndex)]
+        }
+    }
+
+    private mutating func handleStep(step: Int, windowCount: Int) -> [HotkeyEffect] {
+        guard windowCount > 0 else {
+            return []
+        }
+
+        switch phase {
+        case .idle:
+            // Index 1 is the previous window when 2+ windows exist (matching Windows Alt+Tab).
+            let initialIndex = windowCount > 1 ? wrappedIndex(step > 0 ? 1 : -1, count: windowCount) : 0
+            if apparitionDelayMs == 0 {
+                phase = .visible(selectedIndex: initialIndex, windowCount: windowCount)
+                return [.showSwitcher(selectedIndex: initialIndex)]
+            } else {
+                phase = .pendingShow(selectedIndex: initialIndex, windowCount: windowCount)
+                return [.startApparitionTimer(delayMs: apparitionDelayMs)]
+            }
+
+        case let .pendingShow(selectedIndex, count):
+            let next = wrappedIndex(selectedIndex + step, count: count)
+            phase = .visible(selectedIndex: next, windowCount: count)
+            return [.cancelApparitionTimer, .showSwitcher(selectedIndex: next)]
+
+        case let .visible(selectedIndex, count):
+            let next = wrappedIndex(selectedIndex + step, count: count)
+            phase = .visible(selectedIndex: next, windowCount: count)
+            return [.updateSelection(selectedIndex: next)]
+        }
+    }
+
+    private func wrappedIndex(_ raw: Int, count: Int) -> Int {
+        guard count > 0 else { return 0 }
+        let mod = raw % count
+        return mod >= 0 ? mod : mod + count
+    }
+}
