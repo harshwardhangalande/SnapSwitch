@@ -8,9 +8,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SwitcherUIDelegate {
     private lazy var peekPanelController = PeekPanelController(controller: controller)
     private lazy var settingsController = SettingsWindowController(controller: controller)
     private var menuBarController: MenuBarController?
+    private var appearanceObservation: NSKeyValueObservation?
+    private lazy var lightAppIcon: NSImage? = loadBundledIcon(named: "AppIcon")
+    private lazy var darkAppIcon: NSImage? = loadBundledIcon(named: "AppIcon-Dark")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+
+        settingsController.onAppIconStyleChanged = { [weak self] in
+            self?.applyAppIcon()
+        }
+        appearanceObservation = NSApp.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor [weak self] in
+                self?.applyAppIcon()
+            }
+        }
+        applyAppIcon()
 
         controller.uiDelegate = self
         controller.excludedWindowIDsProvider = { [weak self] in
@@ -30,7 +43,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SwitcherUIDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        appearanceObservation?.invalidate()
+        appearanceObservation = nil
         controller.stop()
+    }
+
+    private func loadBundledIcon(named name: String) -> NSImage? {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "icns") else {
+            return nil
+        }
+        return NSImage(contentsOf: url)
+    }
+
+    func applyAppIcon() {
+        let useDark: Bool
+        switch controller.config.appIconStyle {
+        case .dark:
+            useDark = true
+        case .light:
+            useDark = false
+        case .auto:
+            let match = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua])
+            useDark = (match == .darkAqua)
+        }
+        let targetIcon = useDark ? (darkAppIcon ?? lightAppIcon) : (lightAppIcon ?? darkAppIcon)
+        if let targetIcon, NSApp.applicationIconImage !== targetIcon {
+            NSApp.applicationIconImage = targetIcon
+        }
     }
 
     // MARK: - SwitcherUIDelegate
@@ -80,7 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SwitcherUIDelegate {
         screenRecordingGranted: Bool
     ) {
         guard let window else {
-            peekPanelController.hide()
+            peekPanelController.hide(animated: true)
             return
         }
         let perms = controller.currentPermissions()
@@ -91,12 +130,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SwitcherUIDelegate {
             screenRecordingGranted: screenRecordingGranted,
             screenRecordingNeedsRelaunch: perms.screenRecordingNeedsRelaunch,
             seedImage: panelController.cachedDisplayedThumbnail(for: window.id),
+            sourceRectInScreen: panelController.selectedCardScreenFrame(),
             relativeToSwitcherWindowNumber: panelController.windowNumber
         )
     }
 
     func switcherDidRequestHide() {
-        peekPanelController.hide()
+        peekPanelController.hide(animated: false)
         panelController.hide()
     }
 

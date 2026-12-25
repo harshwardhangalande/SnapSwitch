@@ -4,6 +4,7 @@ import SnapSwitchCore
 @MainActor
 final class SettingsWindowController: NSWindowController {
     private weak var controller: SnapSwitchController?
+    var onAppIconStyleChanged: (() -> Void)?
 
     private let axStatusLabel = NSTextField(labelWithString: "")
     private let axButton = NSButton(title: "Open Settings", target: nil, action: nil)
@@ -16,6 +17,7 @@ final class SettingsWindowController: NSWindowController {
     private let scopePopup = NSPopUpButton()
     private let displayModePopup = NSPopUpButton()
     private let screenTargetPopup = NSPopUpButton()
+    private let iconStylePopup = NSPopUpButton()
 
     private let delaySlider = NSSlider(value: 0, minValue: 0, maxValue: 200, target: nil, action: nil)
     private let delayValueLabel = NSTextField(labelWithString: "0 ms")
@@ -25,12 +27,12 @@ final class SettingsWindowController: NSWindowController {
     private let minimizedCheckbox = NSButton(checkboxWithTitle: "Include Minimized Windows", target: nil, action: nil)
     private let hiddenCheckbox = NSButton(checkboxWithTitle: "Include Hidden Apps", target: nil, action: nil)
     private let startAtLoginCheckbox = NSButton(checkboxWithTitle: "Start SnapSwitch at Login", target: nil, action: nil)
-    private let diagnosticLabel = NSTextField(labelWithString: "Ready")
+    private let diagnosticLabel = NSTextField(labelWithString: "SnapSwitch v\(SnapSwitchCoreInfo.version)")
 
     init(controller: SnapSwitchController) {
         self.controller = controller
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 500, height: 582),
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 590),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -165,6 +167,11 @@ final class SettingsWindowController: NSWindowController {
         screenTargetPopup.action = #selector(settingsChanged)
         root.addArrangedSubview(labeledRow("Show Switcher On:", control: screenTargetPopup))
 
+        iconStylePopup.addItems(withTitles: ["Auto (Match macOS)", "Dark (Machined Silver)", "Light (Machined Silver)"])
+        iconStylePopup.target = self
+        iconStylePopup.action = #selector(settingsChanged)
+        root.addArrangedSubview(labeledRow("App Icon:", control: iconStylePopup))
+
         for box in [badgesCheckbox, minimizedCheckbox, hiddenCheckbox] {
             box.target = self
             box.action = #selector(settingsChanged)
@@ -177,20 +184,21 @@ final class SettingsWindowController: NSWindowController {
 
         root.addArrangedSubview(separator())
 
-        // Diagnostics
-        let leftBtn = NSButton(title: "Test Jump ←", target: self, action: #selector(testLeft))
-        let rightBtn = NSButton(title: "Test Jump →", target: self, action: #selector(testRight))
-        let previewBtn = NSButton(title: "Preview Overlay", target: self, action: #selector(previewOverlay))
+        // Footer
         let copyBtn = NSButton(title: "Copy Diagnostics", target: self, action: #selector(copyDiagnostics))
-        let diagButtons = NSStackView(views: [leftBtn, rightBtn, previewBtn, copyBtn])
-        diagButtons.orientation = .horizontal
-        diagButtons.spacing = 8
-        root.addArrangedSubview(diagButtons)
-
         diagnosticLabel.font = .systemFont(ofSize: 11)
         diagnosticLabel.textColor = .secondaryLabelColor
         diagnosticLabel.lineBreakMode = .byTruncatingMiddle
-        root.addArrangedSubview(diagnosticLabel)
+        diagnosticLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let footerRow = NSStackView(views: [diagnosticLabel, spacer, copyBtn])
+        footerRow.orientation = .horizontal
+        footerRow.alignment = .centerY
+        footerRow.spacing = 12
+        footerRow.widthAnchor.constraint(equalToConstant: 460).isActive = true
+        root.addArrangedSubview(footerRow)
     }
 
     private func syncFromConfig() {
@@ -228,6 +236,12 @@ final class SettingsWindowController: NSWindowController {
         case .activeScreen: screenTargetPopup.selectItem(at: 0)
         case .cursorScreen: screenTargetPopup.selectItem(at: 1)
         case .mainMenuBarScreen: screenTargetPopup.selectItem(at: 2)
+        }
+
+        switch config.appIconStyle {
+        case .auto: iconStylePopup.selectItem(at: 0)
+        case .dark: iconStylePopup.selectItem(at: 1)
+        case .light: iconStylePopup.selectItem(at: 2)
         }
 
         startAtLoginCheckbox.state = LaunchAtLoginManager.currentState().isChecked ? .on : .off
@@ -313,6 +327,13 @@ final class SettingsWindowController: NSWindowController {
         default: next.screenTarget = .activeScreen
         }
 
+        let previousIconStyle = controller.config.appIconStyle
+        switch iconStylePopup.indexOfSelectedItem {
+        case 1: next.appIconStyle = .dark
+        case 2: next.appIconStyle = .light
+        default: next.appIconStyle = .auto
+        }
+
         next.apparitionDelayMs = delaySlider.integerValue
         next.enableInstantSpaceJump = instantJumpCheckbox.state == .on
         next.showSpaceBadges = badgesCheckbox.state == .on
@@ -320,6 +341,9 @@ final class SettingsWindowController: NSWindowController {
         next.includeHiddenApps = hiddenCheckbox.state == .on
 
         controller.updateConfig(next)
+        if next.appIconStyle != previousIconStyle {
+            onAppIconStyleChanged?()
+        }
     }
 
     @objc private func openAccessibility() {
@@ -335,18 +359,6 @@ final class SettingsWindowController: NSWindowController {
 
     @objc private func relaunchApp() {
         controller?.relaunchApplication()
-    }
-
-    @objc private func testLeft() {
-        controller?.testSpaceJump(direction: .left)
-    }
-
-    @objc private func testRight() {
-        controller?.testSpaceJump(direction: .right)
-    }
-
-    @objc private func previewOverlay() {
-        controller?.previewOverlayForTesting()
     }
 
     @objc private func copyDiagnostics() {

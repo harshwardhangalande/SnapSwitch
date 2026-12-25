@@ -18,6 +18,12 @@ public enum SwitcherScreenTarget: String, Sendable, Codable, CaseIterable {
     case mainMenuBarScreen
 }
 
+public enum AppIconStyle: String, Sendable, Codable, CaseIterable {
+    case auto
+    case dark
+    case light
+}
+
 public struct HotkeyBinding: Sendable, Equatable, Codable {
     public var keyCode: UInt16
     public var modifierFlagsRawValue: UInt64
@@ -60,6 +66,7 @@ public struct SwitcherConfig: Sendable, Equatable, Codable {
     public var includeMinimizedWindows: Bool
     public var includeHiddenApps: Bool
     public var showSpaceBadges: Bool
+    public var appIconStyle: AppIconStyle
 
     public init(
         hotkey: HotkeyBinding = .optionTab,
@@ -72,7 +79,8 @@ public struct SwitcherConfig: Sendable, Equatable, Codable {
         enableInstantSpaceJump: Bool = true,
         includeMinimizedWindows: Bool = true,
         includeHiddenApps: Bool = true,
-        showSpaceBadges: Bool = true
+        showSpaceBadges: Bool = true,
+        appIconStyle: AppIconStyle = .auto
     ) {
         self.hotkey = hotkey
         self.overrideCommandTab = overrideCommandTab
@@ -85,6 +93,7 @@ public struct SwitcherConfig: Sendable, Equatable, Codable {
         self.includeMinimizedWindows = includeMinimizedWindows
         self.includeHiddenApps = includeHiddenApps
         self.showSpaceBadges = showSpaceBadges
+        self.appIconStyle = appIconStyle
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -99,6 +108,7 @@ public struct SwitcherConfig: Sendable, Equatable, Codable {
         case includeMinimizedWindows
         case includeHiddenApps
         case showSpaceBadges
+        case appIconStyle
     }
 
     public init(from decoder: Decoder) throws {
@@ -114,6 +124,7 @@ public struct SwitcherConfig: Sendable, Equatable, Codable {
         let includeMinimizedWindows = try container.decodeIfPresent(Bool.self, forKey: .includeMinimizedWindows) ?? true
         let includeHiddenApps = try container.decodeIfPresent(Bool.self, forKey: .includeHiddenApps) ?? true
         let showSpaceBadges = try container.decodeIfPresent(Bool.self, forKey: .showSpaceBadges) ?? true
+        let appIconStyle = try container.decodeIfPresent(AppIconStyle.self, forKey: .appIconStyle) ?? .auto
 
         self.init(
             hotkey: hotkey,
@@ -126,7 +137,8 @@ public struct SwitcherConfig: Sendable, Equatable, Codable {
             enableInstantSpaceJump: enableInstantSpaceJump,
             includeMinimizedWindows: includeMinimizedWindows,
             includeHiddenApps: includeHiddenApps,
-            showSpaceBadges: showSpaceBadges
+            showSpaceBadges: showSpaceBadges,
+            appIconStyle: appIconStyle
         )
     }
 

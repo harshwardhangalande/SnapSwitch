@@ -61,6 +61,12 @@ mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 cp "$BIN_PATH" "$MACOS_DIR/SnapSwitch"
 chmod +x "$MACOS_DIR/SnapSwitch"
 cp "$ROOT_DIR/Packaging/Info.plist" "$CONTENTS_DIR/Info.plist"
+if [[ -f "$ROOT_DIR/Packaging/AppIcon.icns" ]]; then
+  cp "$ROOT_DIR/Packaging/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
+fi
+if [[ -f "$ROOT_DIR/Packaging/AppIcon-Dark.icns" ]]; then
+  cp "$ROOT_DIR/Packaging/AppIcon-Dark.icns" "$RESOURCES_DIR/AppIcon-Dark.icns"
+fi
 
 echo "Signing $APP_DIR with identity: $SIGN_IDENTITY"
 if [[ "$SIGN_IDENTITY" == "-" ]]; then

@@ -9,7 +9,8 @@ public enum SwitcherQuickAction: Sendable, Equatable {
     case quitApp
     case toggleHideApp
     case toggleMinimizeWindow
-    case togglePeek
+    case showPeek
+    case hidePeek
     case jumpToIndex(Int)
 }
 
@@ -29,6 +30,7 @@ public struct HotkeyEventRouter: Sendable, Equatable {
     public var bindings: [HotkeyBinding]
     private(set) public var activeModifierFlagsRawValue: UInt64?
     private var previousShiftDown = false
+    private var activePeekKeyCode: UInt16?
     private var suppressedKeyCodes: Set<UInt16> = []
 
     public var isSessionActive: Bool {
@@ -52,12 +54,14 @@ public struct HotkeyEventRouter: Sendable, Equatable {
         } else {
             activeModifierFlagsRawValue = nil
             previousShiftDown = false
+            activePeekKeyCode = nil
         }
     }
 
     public mutating func handleFlagsChanged(flags: CGEventFlags) -> HotkeyTapAction? {
         guard let activeRaw = activeModifierFlagsRawValue else {
             previousShiftDown = false
+            activePeekKeyCode = nil
             return nil
         }
         let requiredFlags = CGEventFlags(rawValue: activeRaw)
@@ -65,6 +69,7 @@ public struct HotkeyEventRouter: Sendable, Equatable {
         guard currentModifiers.contains(requiredFlags) else {
             activeModifierFlagsRawValue = nil
             previousShiftDown = false
+            activePeekKeyCode = nil
             return .modifierReleased
         }
 
@@ -74,7 +79,11 @@ public struct HotkeyEventRouter: Sendable, Equatable {
         return shiftJustPressed ? .previous : nil
     }
 
-    public mutating func handleKeyDown(keyCode: UInt16, flags: CGEventFlags) -> (consume: Bool, action: HotkeyTapAction?) {
+    public mutating func handleKeyDown(
+        keyCode: UInt16,
+        flags: CGEventFlags,
+        isAutorepeat: Bool = false
+    ) -> (consume: Bool, action: HotkeyTapAction?) {
         let currentModifiers = flags.intersection(Self.relevantModifierMask)
 
         if let activeRaw = activeModifierFlagsRawValue {
@@ -83,6 +92,7 @@ public struct HotkeyEventRouter: Sendable, Equatable {
                 // Recover gracefully if a modifier-release flagsChanged event was dropped by the OS.
                 activeModifierFlagsRawValue = nil
                 previousShiftDown = false
+                activePeekKeyCode = nil
             } else {
                 if bindings.contains(where: { $0.keyCode == keyCode }) {
                     suppressedKeyCodes.insert(keyCode)
@@ -93,11 +103,13 @@ public struct HotkeyEventRouter: Sendable, Equatable {
                 case 53: // kVK_Escape
                     activeModifierFlagsRawValue = nil
                     previousShiftDown = false
+                    activePeekKeyCode = nil
                     suppressedKeyCodes.insert(keyCode)
                     return (true, .cancel)
                 case 36, 76: // kVK_Return, kVK_ANSI_KeypadEnter
                     activeModifierFlagsRawValue = nil
                     previousShiftDown = false
+                    activePeekKeyCode = nil
                     suppressedKeyCodes.insert(keyCode)
                     return (true, .commitCurrent)
                 case 123: // Left
@@ -114,46 +126,50 @@ public struct HotkeyEventRouter: Sendable, Equatable {
                     return (true, .navigate(.up))
                 case 13: // kVK_ANSI_W
                     suppressedKeyCodes.insert(keyCode)
-                    return (true, .quickAction(.closeWindow))
+                    return (true, isAutorepeat ? nil : .quickAction(.closeWindow))
                 case 12: // kVK_ANSI_Q
                     suppressedKeyCodes.insert(keyCode)
-                    return (true, .quickAction(.quitApp))
+                    return (true, isAutorepeat ? nil : .quickAction(.quitApp))
                 case 4: // kVK_ANSI_H
                     suppressedKeyCodes.insert(keyCode)
-                    return (true, .quickAction(.toggleHideApp))
+                    return (true, isAutorepeat ? nil : .quickAction(.toggleHideApp))
                 case 46: // kVK_ANSI_M
                     suppressedKeyCodes.insert(keyCode)
-                    return (true, .quickAction(.toggleMinimizeWindow))
-                case 14, 50, 49: // kVK_ANSI_E, kVK_ANSI_Grave (`), kVK_Space
+                    return (true, isAutorepeat ? nil : .quickAction(.toggleMinimizeWindow))
+                case 14, 50, 49: // kVK_ANSI_E, kVK_ANSI_Grave (`), kVK_Space (hold to Peek)
                     suppressedKeyCodes.insert(keyCode)
-                    return (true, .quickAction(.togglePeek))
+                    if isAutorepeat {
+                        return (true, nil)
+                    }
+                    activePeekKeyCode = keyCode
+                    return (true, .quickAction(.showPeek))
                 case 18: // kVK_ANSI_1
                     suppressedKeyCodes.insert(keyCode)
-                    return (true, .quickAction(.jumpToIndex(0)))
+                    return (true, isAutorepeat ? nil : .quickAction(.jumpToIndex(0)))
                 case 19: // kVK_ANSI_2
                     suppressedKeyCodes.insert(keyCode)
-                    return (true, .quickAction(.jumpToIndex(1)))
+                    return (true, isAutorepeat ? nil : .quickAction(.jumpToIndex(1)))
                 case 20: // kVK_ANSI_3
                     suppressedKeyCodes.insert(keyCode)
-                    return (true, .quickAction(.jumpToIndex(2)))
+                    return (true, isAutorepeat ? nil : .quickAction(.jumpToIndex(2)))
                 case 21: // kVK_ANSI_4
                     suppressedKeyCodes.insert(keyCode)
-                    return (true, .quickAction(.jumpToIndex(3)))
+                    return (true, isAutorepeat ? nil : .quickAction(.jumpToIndex(3)))
                 case 23: // kVK_ANSI_5
                     suppressedKeyCodes.insert(keyCode)
-                    return (true, .quickAction(.jumpToIndex(4)))
+                    return (true, isAutorepeat ? nil : .quickAction(.jumpToIndex(4)))
                 case 22: // kVK_ANSI_6
                     suppressedKeyCodes.insert(keyCode)
-                    return (true, .quickAction(.jumpToIndex(5)))
+                    return (true, isAutorepeat ? nil : .quickAction(.jumpToIndex(5)))
                 case 26: // kVK_ANSI_7
                     suppressedKeyCodes.insert(keyCode)
-                    return (true, .quickAction(.jumpToIndex(6)))
+                    return (true, isAutorepeat ? nil : .quickAction(.jumpToIndex(6)))
                 case 28: // kVK_ANSI_8
                     suppressedKeyCodes.insert(keyCode)
-                    return (true, .quickAction(.jumpToIndex(7)))
+                    return (true, isAutorepeat ? nil : .quickAction(.jumpToIndex(7)))
                 case 25: // kVK_ANSI_9
                     suppressedKeyCodes.insert(keyCode)
-                    return (true, .quickAction(.jumpToIndex(8)))
+                    return (true, isAutorepeat ? nil : .quickAction(.jumpToIndex(8)))
                 default:
                     return (false, nil)
                 }
@@ -173,7 +189,16 @@ public struct HotkeyEventRouter: Sendable, Equatable {
     }
 
     public mutating func handleKeyUp(keyCode: UInt16) -> Bool {
-        suppressedKeyCodes.remove(keyCode) != nil
+        handleKeyUpEvent(keyCode: keyCode).consume
+    }
+
+    public mutating func handleKeyUpEvent(keyCode: UInt16) -> (consume: Bool, action: HotkeyTapAction?) {
+        let wasSuppressed = suppressedKeyCodes.remove(keyCode) != nil
+        if activePeekKeyCode == keyCode {
+            activePeekKeyCode = nil
+            return (true, .quickAction(.hidePeek))
+        }
+        return (wasSuppressed, nil)
     }
 }
 
@@ -351,8 +376,11 @@ public final class HotkeyEngine: @unchecked Sendable {
         }
 
         if type == .keyUp {
-            let consume = routerLock.withLock { $0.handleKeyUp(keyCode: keyCode) }
-            return consume ? nil : Unmanaged.passUnretained(event)
+            let decision = routerLock.withLock { $0.handleKeyUpEvent(keyCode: keyCode) }
+            if let action = decision.action {
+                onAction(action)
+            }
+            return decision.consume ? nil : Unmanaged.passUnretained(event)
         }
 
         guard type == .keyDown else {
@@ -360,7 +388,10 @@ public final class HotkeyEngine: @unchecked Sendable {
         }
 
         let flags = event.flags
-        let decision = routerLock.withLock { $0.handleKeyDown(keyCode: keyCode, flags: flags) }
+        let isAutorepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+        let decision = routerLock.withLock {
+            $0.handleKeyDown(keyCode: keyCode, flags: flags, isAutorepeat: isAutorepeat)
+        }
         if let action = decision.action {
             onAction(action)
         }

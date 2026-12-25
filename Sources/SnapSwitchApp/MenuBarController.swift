@@ -76,18 +76,6 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         startAtLoginMenuItem.state = LaunchAtLoginManager.currentState().isChecked ? .on : .off
         menu.addItem(startAtLoginMenuItem)
 
-        let previewItem = NSMenuItem(title: "Preview Switcher Overlay", action: #selector(previewOverlayClicked), keyEquivalent: "")
-        previewItem.target = self
-        menu.addItem(previewItem)
-
-        let jumpLeftItem = NSMenuItem(title: "Test Space Jump ←", action: #selector(testJumpLeft), keyEquivalent: "")
-        jumpLeftItem.target = self
-        menu.addItem(jumpLeftItem)
-
-        let jumpRightItem = NSMenuItem(title: "Test Space Jump →", action: #selector(testJumpRight), keyEquivalent: "")
-        jumpRightItem.target = self
-        menu.addItem(jumpRightItem)
-
         menu.addItem(.separator())
 
         let quitItem = NSMenuItem(title: "Quit SnapSwitch", action: #selector(quitClicked), keyEquivalent: "q")
@@ -133,18 +121,6 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     @objc private func openSettingsClicked() {
         onOpenSettings()
-    }
-
-    @objc private func previewOverlayClicked() {
-        controller?.previewOverlayForTesting()
-    }
-
-    @objc private func testJumpLeft() {
-        controller?.testSpaceJump(direction: .left)
-    }
-
-    @objc private func testJumpRight() {
-        controller?.testSpaceJump(direction: .right)
     }
 
     @objc private func quitClicked() {

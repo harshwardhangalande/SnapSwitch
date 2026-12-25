@@ -1,0 +1,35 @@
+SnapSwitch License — All Rights Reserved (Source-Available)
+
+Copyright (c) 2026 Harshwardhan Galande. All rights reserved.
+
+SnapSwitch source code is made publicly viewable solely for inspection,
+learning, and transparency. No license or right is granted to copy, modify,
+fork for distribution, sublicense, repackage, publish, sell, or otherwise
+redistribute this software — in source or compiled binary form, in whole
+or in part — without prior written permission from the copyright holder.
+
+Permitted Use:
+  - You may view the source code in this repository.
+  - You may clone and build SnapSwitch locally solely for your own personal,
+    non-commercial use on macOS devices you personally own or control.
+
+Restricted Uses (without prior written permission):
+  - Redistributing source code, modified versions, installers, DMGs, or
+    compiled builds of SnapSwitch.
+  - Publishing SnapSwitch (or derivative works) to app stores, package
+    managers, websites, or competing products.
+  - Commercial use, resale, or hosting for third parties.
+
+Disclaimer:
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+  OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL
+  THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY,
+  WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING FROM, OUT OF
+  OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+Third-Party Notices:
+  This repository references separately licensed permissive materials (MIT /
+  0BSD) documented in THIRD_PARTY_NOTICES.md. Those materials remain subject
+  to their respective licenses and copyright notices.

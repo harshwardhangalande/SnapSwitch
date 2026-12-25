@@ -21,11 +21,12 @@ struct PreferencesStoreTests {
         custom.displayMode = .iconsAndTitles
         custom.spaceScope = .currentSpace
         custom.spaceBackendMode = .standardFallback
+        custom.appIconStyle = .light
         try store.save(custom)
 
         #expect(store.load() == custom)
 
-        // Legacy config JSON without `overrideCommandTab` enables Cmd+Tab override by default.
+        // Legacy config JSON without `overrideCommandTab` or `appIconStyle` uses defaults.
         let legacyJSON = """
         {
           "hotkey": {
@@ -41,6 +42,7 @@ struct PreferencesStoreTests {
         let migrated = store.load()
         #expect(migrated.hotkey == .optionTab)
         #expect(migrated.overrideCommandTab == true)
+        #expect(migrated.appIconStyle == .auto)
         #expect(migrated.activeHotkeys == [.optionTab, .commandTab])
         #expect(migrated.hotkeySummaryLabel == "⌥Tab + ⌘Tab")
 

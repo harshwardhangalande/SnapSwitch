@@ -20,6 +20,7 @@ final class SwitcherPanelController {
     private var lastDisplayedThumbnails: [WindowID: CGImage] = [:]
     private var thumbnailLoadTask: Task<Void, Never>?
     private var screenRecordingNeedsRelaunch = false
+    private var currentSelectedIndex: Int = 0
 
     func updateScreenRecordingRelaunchState(_ needsRelaunch: Bool) {
         screenRecordingNeedsRelaunch = needsRelaunch
@@ -31,6 +32,20 @@ final class SwitcherPanelController {
 
     var windowNumber: Int {
         panel.windowNumber
+    }
+
+    func selectedCardScreenFrame() -> NSRect? {
+        let targetView: NSView?
+        if currentSelectedIndex >= 0 && currentSelectedIndex < cardViews.count {
+            targetView = cardViews[currentSelectedIndex]
+        } else if currentSelectedIndex >= 0 && currentSelectedIndex < rowViews.count {
+            targetView = rowViews[currentSelectedIndex]
+        } else {
+            targetView = nil
+        }
+        guard let view = targetView else { return nil }
+        let inWindow = view.convert(view.bounds, to: nil)
+        return panel.convertToScreen(inWindow)
     }
 
     func cachedDisplayedThumbnail(for windowID: WindowID) -> CGImage? {
@@ -57,6 +72,7 @@ final class SwitcherPanelController {
         screenRecordingGranted: Bool
     ) {
         thumbnailLoadTask?.cancel()
+        currentSelectedIndex = selectedIndex
         rebuildContents(
             windows: windows,
             displays: displays,
@@ -75,6 +91,7 @@ final class SwitcherPanelController {
     }
 
     func updateSelection(selectedIndex: Int) {
+        currentSelectedIndex = selectedIndex
         for (idx, view) in rowViews.enumerated() {
             view.isSelected = (idx == selectedIndex)
         }

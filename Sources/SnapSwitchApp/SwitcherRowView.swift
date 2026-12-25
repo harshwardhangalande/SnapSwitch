@@ -307,6 +307,11 @@ final class SwitcherThumbnailCardView: NSView {
 
         previewImageView.translatesAutoresizingMaskIntoConstraints = false
         previewImageView.imageScaling = .scaleProportionallyUpOrDown
+        previewImageView.isEditable = false
+        previewImageView.setContentCompressionResistancePriority(.init(1), for: .horizontal)
+        previewImageView.setContentCompressionResistancePriority(.init(1), for: .vertical)
+        previewImageView.setContentHuggingPriority(.init(1), for: .horizontal)
+        previewImageView.setContentHuggingPriority(.init(1), for: .vertical)
         previewImageView.isHidden = true
 
         fallbackIconView.translatesAutoresizingMaskIntoConstraints = false

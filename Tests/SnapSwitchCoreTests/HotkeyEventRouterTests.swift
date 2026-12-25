@@ -152,17 +152,42 @@ struct HotkeyEventRouterTests {
         #expect(router.isSessionActive)
     }
 
-    @Test("E, backtick, and Space toggle Peek preview while keeping the session open")
-    func peekKeysTogglePreviewAndSwallowKeyUp() {
+    @Test("Holding E, backtick, or Space shows Peek on keyDown, ignores repeats, and hides on keyUp")
+    func peekKeysHoldToPreviewAndSwallowKeyUp() {
         var router = HotkeyEventRouter(bindings: [.commandTab])
         _ = router.handleKeyDown(keyCode: 48, flags: .maskCommand)
 
         for keyCode: UInt16 in [14, 50, 49] {
-            let decision = router.handleKeyDown(keyCode: keyCode, flags: .maskCommand)
-            #expect(decision.consume == true)
-            #expect(decision.action == .quickAction(.togglePeek))
-            #expect(router.handleKeyUp(keyCode: keyCode) == true)
+            let down = router.handleKeyDown(keyCode: keyCode, flags: .maskCommand)
+            #expect(down.consume == true)
+            #expect(down.action == .quickAction(.showPeek))
+
+            let repeated = router.handleKeyDown(keyCode: keyCode, flags: .maskCommand, isAutorepeat: true)
+            #expect(repeated.consume == true)
+            #expect(repeated.action == nil)
+
+            let up = router.handleKeyUpEvent(keyCode: keyCode)
+            #expect(up.consume == true)
+            #expect(up.action == .quickAction(.hidePeek))
             #expect(router.isSessionActive)
         }
+
+        // Releasing Cmd while holding Space commits without emitting a stray hidePeek afterwards.
+        _ = router.handleKeyDown(keyCode: 49, flags: .maskCommand)
+        #expect(router.handleFlagsChanged(flags: []) == .modifierReleased)
+        let lateUp = router.handleKeyUpEvent(keyCode: 49)
+        #expect(lateUp.consume == true)
+        #expect(lateUp.action == nil)
+
+        // Pressing Esc while holding Space cancels the whole session and swallows late Space keyUp.
+        _ = router.handleKeyDown(keyCode: 48, flags: .maskCommand)
+        _ = router.handleKeyDown(keyCode: 49, flags: .maskCommand)
+        let esc = router.handleKeyDown(keyCode: 53, flags: .maskCommand)
+        #expect(esc.consume == true)
+        #expect(esc.action == .cancel)
+        #expect(!router.isSessionActive)
+        let spaceUpAfterEsc = router.handleKeyUpEvent(keyCode: 49)
+        #expect(spaceUpAfterEsc.consume == true)
+        #expect(spaceUpAfterEsc.action == nil)
     }
 }

@@ -1,0 +1,1040 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SnapSwitch — Instant Window Switching for macOS</title>
+  <meta name="description" content="Source-available Swift 6 and AppKit window switcher for macOS with zero Space-switch animation, one-handed Shift reverse, Quick Actions, and high-res Peek previews.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --canvas: #F3F5F8;
+      --surface: #FFFFFF;
+      --ink: #141923;
+      --muted: #525D70;
+      --rule: #D6DCE6;
+      --cobalt: #1D5EFF;
+      --cobalt-soft: rgba(29, 94, 255, 0.10);
+      --hud: #1C212C;
+      --hud-elevated: #252B38;
+      --hud-border: rgba(255, 255, 255, 0.16);
+      --hud-ink: #F4F6FA;
+      --hud-muted: rgba(244, 246, 250, 0.68);
+      --max: 1040px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      line-height: 1.6;
+    }
+
+    a {
+      color: inherit;
+    }
+
+    a:focus-visible,
+    button:focus-visible,
+    [tabindex]:focus-visible {
+      outline: 2px solid var(--cobalt);
+      outline-offset: 3px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: var(--max);
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Navigation */
+    header {
+      border-bottom: 1px solid var(--rule);
+      background: rgba(243, 245, 248, 0.88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      position: sticky;
+      top: 0;
+      z-index: 40;
+    }
+
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 60px;
+      gap: 20px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 15px;
+      text-decoration: none;
+      letter-spacing: -0.015em;
+    }
+
+    .brand-mark {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      border: 1.5px solid var(--ink);
+      display: grid;
+      place-items: center;
+      background: var(--surface);
+    }
+
+    .brand-mark span {
+      display: block;
+      width: 10px;
+      height: 7px;
+      border-radius: 2px;
+      border: 1.5px solid var(--cobalt);
+    }
+
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    nav a {
+      text-decoration: none;
+      transition: color 140ms ease;
+    }
+
+    nav a:hover {
+      color: var(--ink);
+    }
+
+    /* Hero */
+    .hero {
+      padding: 64px 0 56px;
+    }
+
+    .hero-copy {
+      max-width: 680px;
+    }
+
+    h1 {
+      margin: 0 0 16px;
+      font-size: clamp(2.1rem, 4.4vw, 3.25rem);
+      line-height: 1.09;
+      letter-spacing: -0.03em;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .hero-lead {
+      margin: 0 0 28px;
+      font-size: 17px;
+      color: var(--muted);
+      max-width: 58ch;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 40px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 42px;
+      padding: 0 18px;
+      border-radius: 9px;
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: background-color 140ms ease, border-color 140ms ease;
+    }
+
+    .btn-primary {
+      background: var(--ink);
+      color: #FFFFFF;
+    }
+
+    .btn-primary:hover {
+      background: #232B3A;
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--rule);
+    }
+
+    .btn-secondary:hover {
+      border-color: #B4BECB;
+    }
+
+    /* Interactive Switcher Demo */
+    .demo-shell {
+      border-radius: 22px;
+      background: var(--hud);
+      border: 1px solid rgba(20, 25, 35, 0.28);
+      padding: 20px;
+      color: var(--hud-ink);
+      box-shadow: 0 24px 60px rgba(20, 25, 35, 0.16);
+      position: relative;
+    }
+
+    .demo-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+      font-size: 12.5px;
+      color: var(--hud-muted);
+    }
+
+    .demo-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .key-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--hud-ink);
+      border-radius: 6px;
+      padding: 4px 9px;
+      font-size: 12px;
+      font-family: inherit;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .key-btn:hover {
+      background: rgba(255, 255, 255, 0.15);
+    }
+
+    .demo-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .hud-card {
+      text-align: left;
+      appearance: none;
+      width: 100%;
+      background: rgba(255, 255, 255, 0.04);
+      border: 3px solid transparent;
+      border-radius: 12px;
+      padding: 8px;
+      color: var(--hud-ink);
+      cursor: pointer;
+      transition: border-color 120ms ease, background-color 120ms ease;
+    }
+
+    .hud-card[aria-selected="true"] {
+      border-color: #3B82F6;
+      background: rgba(59, 130, 246, 0.18);
+    }
+
+    .hud-card.is-hidden {
+      opacity: 0.56;
+    }
+
+    .hud-card-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 7px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .app-dot {
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+      flex: 0 0 auto;
+    }
+
+    .hud-title {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex: 1;
+    }
+
+    .hud-state {
+      font-size: 11px;
+      color: var(--hud-muted);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 999px;
+      width: 16px;
+      height: 16px;
+      display: grid;
+      place-items: center;
+      flex: 0 0 auto;
+    }
+
+    .hud-preview {
+      position: relative;
+      height: 98px;
+      border-radius: 7px;
+      overflow: hidden;
+      background: #141821;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .mock-line {
+      height: 6px;
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    .mock-line.short { width: 48%; }
+    .mock-line.med { width: 72%; }
+    .mock-line.accent { background: rgba(59, 130, 246, 0.58); width: 62%; }
+
+    .mock-cols {
+      display: grid;
+      grid-template-columns: 28% 1fr;
+      gap: 8px;
+      height: 100%;
+    }
+
+    .mock-rail {
+      background: rgba(255, 255, 255, 0.07);
+      border-radius: 4px;
+    }
+
+    .mock-pane {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-top: 2px;
+    }
+
+    .num-badge {
+      position: absolute;
+      left: 6px;
+      bottom: 6px;
+      width: 19px;
+      height: 19px;
+      border-radius: 5px;
+      background: rgba(0, 0, 0, 0.66);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      color: rgba(255, 255, 255, 0.94);
+      font-size: 10.5px;
+      font-weight: 600;
+      display: grid;
+      place-items: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .demo-status {
+      margin-top: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 12.5px;
+      color: var(--hud-muted);
+    }
+
+    .peek-overlay {
+      position: absolute;
+      inset: 14px;
+      border-radius: 16px;
+      background: #171C26;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      z-index: 10;
+    }
+
+    .peek-overlay[hidden] {
+      display: none;
+    }
+
+    .peek-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+
+    .peek-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .peek-badge {
+      font-size: 11px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.88);
+      background: rgba(255, 255, 255, 0.14);
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    .peek-canvas {
+      flex: 1;
+      border-radius: 10px;
+      background: #10141C;
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      font-size: 13px;
+      color: rgba(244, 246, 250, 0.82);
+    }
+
+    /* Sections */
+    section {
+      padding: 56px 0;
+      border-top: 1px solid var(--rule);
+    }
+
+    .section-intro {
+      max-width: 620px;
+      margin-bottom: 28px;
+    }
+
+    h2 {
+      margin: 0 0 10px;
+      font-size: clamp(1.45rem, 2.6vw, 1.9rem);
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      font-weight: 700;
+    }
+
+    .section-intro p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15.5px;
+    }
+
+    /* Comparison table */
+    .table-wrap {
+      overflow-x: auto;
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: 14px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14.5px;
+      min-width: 640px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--rule);
+      vertical-align: top;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    thead th {
+      font-weight: 600;
+      color: var(--ink);
+      background: #F9FAFC;
+    }
+
+    th:first-child {
+      width: 30%;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    td:first-child {
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .col-snap {
+      background: rgba(29, 94, 255, 0.035);
+    }
+
+    .footnote {
+      margin: 14px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+      max-width: 72ch;
+    }
+
+    /* Free Core vs Pro */
+    .split-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      border: 1px solid var(--rule);
+      border-radius: 14px;
+      overflow: hidden;
+      background: var(--surface);
+    }
+
+    .split-col {
+      padding: 28px;
+    }
+
+    .split-col + .split-col {
+      border-left: 1px solid var(--rule);
+      background: #F9FAFC;
+    }
+
+    .tier-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+
+    .tier-head h3 {
+      margin: 0;
+      font-size: 20px;
+      letter-spacing: -0.015em;
+    }
+
+    .tier-tag {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--cobalt);
+      background: var(--cobalt-soft);
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+
+    .tier-tag.planned {
+      color: var(--muted);
+      background: #E7ECF3;
+    }
+
+    .tier-summary {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 14.5px;
+    }
+
+    .feature-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      font-size: 14.5px;
+    }
+
+    .feature-list li {
+      padding-left: 18px;
+      position: relative;
+    }
+
+    .feature-list li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 9px;
+      width: 6px;
+      height: 6px;
+      border-radius: 2px;
+      background: var(--cobalt);
+    }
+
+    .split-col + .split-col .feature-list li::before {
+      background: #7A869A;
+    }
+
+    /* Install Block */
+    .install-panel {
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: 14px;
+      padding: 22px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+
+    pre {
+      margin: 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13.5px;
+      line-height: 1.65;
+      color: var(--ink);
+      overflow-x: auto;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--rule);
+      padding: 32px 0 44px;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    @media (max-width: 760px) {
+      nav { gap: 14px; font-size: 13px; }
+      .demo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .split-grid { grid-template-columns: 1fr; }
+      .split-col + .split-col { border-left: none; border-top: 1px solid var(--rule); }
+      .hero { padding: 44px 0 40px; }
+      section { padding: 44px 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      * { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav-inner">
+      <a class="brand" href="#">
+        <span class="brand-mark" aria-hidden="true"><span></span></span>
+        SnapSwitch
+      </a>
+      <nav aria-label="Primary">
+        <a href="#comparison">Comparison</a>
+        <a href="#editions">Free vs Pro</a>
+        <a href="#build">Build</a>
+        <a href="https://github.com/harshwardhangalande/SnapSwitch" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" style="border-top: none;">
+      <div class="container">
+        <div class="hero-copy">
+          <h1>Instant window switching for macOS, without the Space-switch slide.</h1>
+          <p class="hero-lead">SnapSwitch is a source-available, clean-room Swift 6 and AppKit switcher that overrides Command-Tab, jumps across Desktops and full-screen Spaces immediately, and keeps every window action under one hand.</p>
+          <div class="actions">
+            <a class="btn btn-primary" href="https://github.com/harshwardhangalande/SnapSwitch/releases/latest" rel="noopener">Download v1.0.0 (arm64)</a>
+            <a class="btn btn-secondary" href="#comparison">Compare with AltTab</a>
+          </div>
+        </div>
+
+        <div class="demo-shell" id="switcherDemo" tabindex="0" aria-label="Interactive SnapSwitch switcher preview">
+          <div class="demo-bar">
+            <span>Interactive preview — click a card or try the keys while focused</span>
+            <div class="demo-controls">
+              <button class="key-btn" type="button" data-action="next">Tab</button>
+              <button class="key-btn" type="button" data-action="prev">Shift</button>
+              <button class="key-btn" type="button" data-action="peek">E Peek</button>
+              <button class="key-btn" type="button" data-action="hide">H Hide</button>
+              <button class="key-btn" type="button" data-action="min">M Min</button>
+              <button class="key-btn" type="button" data-action="close">W Close</button>
+              <button class="key-btn" type="button" data-action="reset">Reset</button>
+            </div>
+          </div>
+
+          <div class="demo-grid" id="demoGrid" role="listbox" aria-label="Simulated open windows"></div>
+
+          <div class="peek-overlay" id="peekOverlay" hidden>
+            <div class="peek-head">
+              <div class="peek-title-wrap">
+                <span class="app-dot" id="peekDot"></span>
+                <span id="peekTitle"></span>
+                <span class="peek-badge" id="peekBadge"></span>
+              </div>
+              <button class="key-btn" type="button" data-action="peek">Close Peek (Esc / E)</button>
+            </div>
+            <div class="peek-canvas">
+              <div id="peekDescription"></div>
+              <div style="color: rgba(244,246,250,0.58); font-size: 12px;">In the real app, Peek renders a high-resolution 1440 px preview without leaving your current Space or stealing focus.</div>
+            </div>
+          </div>
+
+          <div class="demo-status">
+            <span id="demoStatus">Selected: Zed — SnapSwitch.swift</span>
+            <span>Keys 1–6 jump directly</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="comparison">
+      <div class="container">
+        <div class="section-intro">
+          <h2>SnapSwitch vs. AltTab</h2>
+          <p>AltTab (alt-tab-macos) is a mature, widely loved GPL-3.0 pioneer. SnapSwitch is an independent, clean-room Swift 6 rewrite focused on instant Space transitions and one-handed keyboard ergonomics.</p>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Capability</th>
+                <th class="col-snap">SnapSwitch</th>
+                <th>AltTab (alt-tab-macos)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Codebase &amp; license</td>
+                <td class="col-snap">Clean-room Swift 6 + AppKit, All Rights Reserved (source-available), zero GPL code</td>
+                <td>Swift + AppKit, GPL-3.0</td>
+              </tr>
+              <tr>
+                <td>Instant Space jump (no slide animation)</td>
+                <td class="col-snap">Built-in macOS 27 IOHID payload, legacy dock-swipe, and native fallback</td>
+                <td>Uses standard macOS Space switching</td>
+              </tr>
+              <tr>
+                <td>Command-Tab override</td>
+                <td class="col-snap">HID-level event tap ahead of Dock, plus optional Option-Tab / Control-Tab</td>
+                <td>Supported</td>
+              </tr>
+              <tr>
+                <td>Backward step</td>
+                <td class="col-snap">Tap Shift alone while holding the modifier</td>
+                <td>Shift + Tab</td>
+              </tr>
+              <tr>
+                <td>Direct jump badges</td>
+                <td class="col-snap">Subtle 1–9 corner badges on cards and rows</td>
+                <td>Configurable shortcuts</td>
+              </tr>
+              <tr>
+                <td>High-res Peek preview</td>
+                <td class="col-snap">Hold E, backtick, or Space for a zoomed 1440 px preview</td>
+                <td>Not built-in</td>
+              </tr>
+              <tr>
+                <td>In-switcher actions</td>
+                <td class="col-snap">W close, Q quit, H hide/unhide, M minimize with fullscreen beep</td>
+                <td>Built-in</td>
+              </tr>
+              <tr>
+                <td>Start at login</td>
+                <td class="col-snap">Built-in via ServiceManagement (SMAppService.mainApp)</td>
+                <td>Built-in</td>
+              </tr>
+              <tr>
+                <td>Maturity &amp; OS reach</td>
+                <td class="col-snap">v1.0.0 (macOS 15+, Apple Silicon arm64)</td>
+                <td>Very mature, extensive localization and older macOS support</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="footnote">Comparison is based on publicly observable behavior of alt-tab-macos. SnapSwitch is an independent project and is not affiliated with or derived from AltTab.</p>
+      </div>
+    </section>
+
+    <section id="editions">
+      <div class="container">
+        <div class="section-intro">
+          <h2>Free core, optional Pro tier</h2>
+          <p>Core switching features built into SnapSwitch today are free for personal local builds. Pro is planned as a one-time license for signed auto-updating releases and deeper multi-Space workflows.</p>
+        </div>
+
+        <div class="split-grid">
+          <div class="split-col">
+            <div class="tier-head">
+              <h3>Source-Available Core</h3>
+              <span class="tier-tag">Shipped today</span>
+            </div>
+            <p class="tier-summary">Free for personal local builds (All Rights Reserved — no redistribution).</p>
+            <ul class="feature-list">
+              <li>Instant Space jumping without macOS slide animations</li>
+              <li>HID-level Command-Tab override plus optional Option-Tab and Control-Tab</li>
+              <li>Frosted-glass live thumbnail grid, Icons + Titles mode, and 120 ms silent quick-tap</li>
+              <li>2D arrow navigation and single-finger Shift backward stepping</li>
+              <li>Quick actions (W close, Q quit, H hide, M minimize) and 1–9 jump badges</li>
+              <li>High-resolution Peek preview via E, backtick, or Space</li>
+              <li>Start at Login, Screen Recording circuit-breaker, and snapswitch-probe CLI</li>
+            </ul>
+          </div>
+
+          <div class="split-col">
+            <div class="tier-head">
+              <h3>SnapSwitch Pro</h3>
+              <span class="tier-tag planned">Planned, one-time</span>
+            </div>
+            <p class="tier-summary">Optional paid edition for power users who want notarized builds and extra Space tools.</p>
+            <ul class="feature-list">
+              <li>Signed, notarized, auto-updating app builds (no local cert setup)</li>
+              <li>Space Swimlanes grouping windows in physical left-to-right Space order</li>
+              <li>Window Teleport to pull or push windows across Spaces without switching</li>
+              <li>Pinned Duo Warp to ping-pong between any two chosen windows</li>
+              <li>Named Contexts to tag and filter Work, Study, or Focus window sets</li>
+              <li>Smart Privacy Blur for sensitive apps during calls and screen sharing</li>
+              <li>Fuzzy type-to-filter, trackpad haptic scrubbing, cursor-follow switching, and speed telemetry</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="build">
+      <div class="container">
+        <div class="section-intro">
+          <h2>Build and run locally</h2>
+          <p>Requires macOS 15+ and Swift 6 command line tools. Run the dev certificate script once so Accessibility and Screen Recording permissions stay attached across rebuilds.</p>
+        </div>
+
+        <div class="install-panel">
+          <pre id="buildCmd">git clone https://github.com/harshwardhangalande/SnapSwitch.git
+cd SnapSwitch
+./scripts/setup-dev-cert.sh
+./scripts/build-app.sh --release
+open dist/SnapSwitch.app</pre>
+          <button class="btn btn-secondary" type="button" id="copyBtn">Copy commands</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>SnapSwitch — Independent clean-room Swift 6 window switcher. All Rights Reserved (source-available; no redistribution). Third-party MIT / 0BSD notices in THIRD_PARTY_NOTICES.md.</div>
+      <div><a href="https://github.com/harshwardhangalande/SnapSwitch" rel="noopener">Repository</a></div>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      const initialWindows = [
+        { id: 1, app: "iTerm2", title: "zsh — build-app.sh", space: "Desktop 1", fullScreen: false, color: "#22C55E", note: "Build complete in 11.4s. 41 tests in 7 suites passed." },
+        { id: 2, app: "Zed", title: "SnapSwitch.swift", space: "Full Screen", fullScreen: true, color: "#3B82F6", note: "Editing HotkeyEventRouter.swift — Shift-only reverse active." },
+        { id: 3, app: "Brave", title: "GitHub — SnapSwitch", space: "Full Screen", fullScreen: true, color: "#F97316", note: "Repository overview, Actions checks, and GitHub Pages settings." },
+        { id: 4, app: "TickTick", title: "Today", space: "Full Screen", fullScreen: true, color: "#38BDF8", note: "Review Peek zoom animation and ship SnapSwitch v1.0.0." },
+        { id: 5, app: "Finder", title: "Downloads", space: "Desktop 1", fullScreen: false, color: "#60A5FA", note: "Recent archives and exported DMG images." },
+        { id: 6, app: "SnapSwitch", title: "SnapSwitch Settings", space: "Desktop 1", fullScreen: false, color: "#A78BFA", note: "Accessibility granted, Start at Login enabled, Cmd-Tab active." }
+      ];
+
+      let windows = initialWindows.map((w) => ({ ...w, hidden: false, minimized: false }));
+      let selected = 1;
+      let peeking = false;
+
+      const demoEl = document.getElementById("switcherDemo");
+      const gridEl = document.getElementById("demoGrid");
+      const statusEl = document.getElementById("demoStatus");
+      const peekEl = document.getElementById("peekOverlay");
+      const peekDot = document.getElementById("peekDot");
+      const peekTitle = document.getElementById("peekTitle");
+      const peekBadge = document.getElementById("peekBadge");
+      const peekDesc = document.getElementById("peekDescription");
+
+      function updateStatus(msg) {
+        statusEl.textContent = msg;
+      }
+
+      function renderPeek() {
+        const current = windows[selected];
+        if (!peeking || !current) {
+          peekEl.hidden = true;
+          return;
+        }
+        peekEl.hidden = false;
+        peekDot.style.background = current.color;
+        peekTitle.textContent = current.app + " — " + current.title;
+        peekBadge.textContent = current.minimized ? "Minimized" : (current.hidden ? "Hidden" : current.space);
+        peekDesc.textContent = current.note;
+      }
+
+      function render(message) {
+        gridEl.innerHTML = "";
+        if (windows.length === 0) {
+          peeking = false;
+          renderPeek();
+          updateStatus("All demo windows closed. Click Reset to restore.");
+          return;
+        }
+        if (selected >= windows.length) selected = windows.length - 1;
+        if (selected < 0) selected = 0;
+
+        windows.forEach((win, idx) => {
+          const card = document.createElement("button");
+          card.type = "button";
+          card.className = "hud-card" + ((win.hidden || win.minimized) ? " is-hidden" : "");
+          card.setAttribute("role", "option");
+          card.setAttribute("aria-selected", idx === selected ? "true" : "false");
+
+          const badgeChar = win.minimized ? "−" : (win.hidden ? "h" : (win.fullScreen ? "+" : ""));
+          const badgeHtml = badgeChar ? `<span class="hud-state">${badgeChar}</span>` : "";
+
+          card.innerHTML = `
+            <div class="hud-card-head">
+              <span class="app-dot" style="background:${win.color}"></span>
+              <span class="hud-title">${win.title}</span>
+              ${badgeHtml}
+            </div>
+            <div class="hud-preview">
+              <div class="mock-cols">
+                <div class="mock-rail"></div>
+                <div class="mock-pane">
+                  <div class="mock-line accent"></div>
+                  <div class="mock-line med"></div>
+                  <div class="mock-line short"></div>
+                  <div class="mock-line med"></div>
+                </div>
+              </div>
+              <span class="num-badge">${idx + 1}</span>
+            </div>
+          `;
+
+          card.addEventListener("click", () => {
+            selected = idx;
+            render(`Selected: ${win.app} — ${win.title}`);
+          });
+          gridEl.appendChild(card);
+        });
+
+        renderPeek();
+        const active = windows[selected];
+        updateStatus(message || `Selected: ${active.app} — ${active.title}`);
+      }
+
+      function act(type) {
+        if (type === "reset") {
+          windows = initialWindows.map((w) => ({ ...w, hidden: false, minimized: false }));
+          selected = 1;
+          peeking = false;
+          render("Reset demo windows.");
+          return;
+        }
+        if (windows.length === 0) return;
+
+        const current = windows[selected];
+        if (type === "next") {
+          selected = (selected + 1) % windows.length;
+          render();
+        } else if (type === "prev") {
+          selected = (selected - 1 + windows.length) % windows.length;
+          render("Stepped back via Shift");
+        } else if (type === "peek") {
+          peeking = !peeking;
+          render(peeking ? `Peeking at ${current.app}` : "Closed Peek");
+        } else if (type === "close") {
+          windows.splice(selected, 1);
+          render(`Closed ${current.app} — ${current.title}`);
+        } else if (type === "hide") {
+          if (current.fullScreen && !current.hidden) {
+            render(`Beep: macOS cannot hide native full-screen app (${current.app})`);
+          } else {
+            current.hidden = !current.hidden;
+            render(`${current.hidden ? "Hidden" : "Unhidden"}: ${current.app}`);
+          }
+        } else if (type === "min") {
+          if (current.fullScreen && !current.minimized) {
+            render(`Beep: macOS cannot minimize native full-screen window (${current.app})`);
+          } else {
+            current.minimized = !current.minimized;
+            render(`${current.minimized ? "Minimized" : "Restored"}: ${current.app}`);
+          }
+        }
+      }
+
+      document.querySelectorAll("[data-action]").forEach((btn) => {
+        btn.addEventListener("click", () => act(btn.getAttribute("data-action")));
+      });
+
+      demoEl.addEventListener("keydown", (event) => {
+        if (event.metaKey || event.ctrlKey || event.altKey) return;
+        const k = event.key;
+        if (k === "Tab" || k === "ArrowRight") {
+          event.preventDefault();
+          act("next");
+        } else if (k === "Shift" || k === "ArrowLeft") {
+          event.preventDefault();
+          act("prev");
+        } else if (k === "e" || k === "E" || k === "`" || k === " ") {
+          event.preventDefault();
+          act("peek");
+        } else if (k === "Escape" && peeking) {
+          event.preventDefault();
+          peeking = false;
+          render("Closed Peek");
+        } else if (k === "w" || k === "W") {
+          event.preventDefault();
+          act("close");
+        } else if (k === "h" || k === "H") {
+          event.preventDefault();
+          act("hide");
+        } else if (k === "m" || k === "M") {
+          event.preventDefault();
+          act("min");
+        } else if (/^[1-9]$/.test(k)) {
+          const target = Number(k) - 1;
+          if (target < windows.length) {
+            event.preventDefault();
+            selected = target;
+            peeking = false;
+            render(`Jumped directly to #${k}: ${windows[target].app}`);
+          }
+        }
+      });
+
+      const copyBtn = document.getElementById("copyBtn");
+      copyBtn.addEventListener("click", async () => {
+        const text = document.getElementById("buildCmd").textContent;
+        try {
+          await navigator.clipboard.writeText(text);
+          copyBtn.textContent = "Copied";
+          setTimeout(() => { copyBtn.textContent = "Copy commands"; }, 1600);
+        } catch {
+          copyBtn.textContent = "Select text to copy";
+          setTimeout(() => { copyBtn.textContent = "Copy commands"; }, 2000);
+        }
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

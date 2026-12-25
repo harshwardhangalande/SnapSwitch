@@ -208,65 +208,6 @@ public final class SnapSwitchController {
         applyEffects(effects)
     }
 
-    public func previewOverlayForTesting(durationSeconds: Double = 2.5) {
-        refreshSnapshotSync(fetchAXInBackground: false)
-        let windows = orderedCache
-        let displays = cachedSnapshot?.displays ?? SkyLightBridge.managedDisplaySpaces()
-        let selected = windows.count > 1 ? 1 : 0
-        let screenRecordingGranted = CGPreflightScreenCaptureAccess()
-        let geometry = computeGeometry(for: windows, screenRecordingGranted: screenRecordingGranted)
-        uiDelegate?.switcherDidRequestShow(
-            windows: windows,
-            displays: displays,
-            selectedIndex: selected,
-            config: config,
-            geometry: geometry,
-            screenRecordingGranted: screenRecordingGranted
-        )
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(durationSeconds))
-            guard let self, !self.stateMachine.isSessionActive else { return }
-            self.uiDelegate?.switcherDidRequestHide()
-        }
-    }
-
-    public func testSpaceJump(direction: SpaceDirection) {
-        Task { @MainActor in
-            let displays = SkyLightBridge.managedDisplaySpaces()
-            let activeDisplayID = SkyLightBridge.cursorDisplayID() ?? SkyLightBridge.activeMenuBarDisplayID()
-            guard let display = displays.first(where: { $0.displayID == activeDisplayID }) ?? displays.first else {
-                uiDelegate?.diagnosticsDidUpdate("No managed display found.")
-                return
-            }
-
-            switch SpaceNavigationPlanner.planDirectionalStep(display: display, direction: direction) {
-            case .stay:
-                uiDelegate?.diagnosticsDidUpdate("Already on target Space.")
-            case let .unavailable(reason):
-                uiDelegate?.diagnosticsDidUpdate("Jump blocked: \(reason)")
-            case let .step(dir, count, _, targetSpaceID):
-                let backend = SpaceSwitcherFactory.makeBackend(mode: config.spaceBackendMode)
-                do {
-                    let result = try await SpaceJumpExecutor.jump(
-                        direction: dir,
-                        steps: count,
-                        targetSpaceID: targetSpaceID,
-                        backend: backend
-                    )
-                    uiDelegate?.diagnosticsDidUpdate(String(
-                        format: "Jump %@ via %@: settled=%@ in %.2f ms",
-                        dir.rawValue,
-                        result.backendID,
-                        result.settled ? "yes" : "no",
-                        result.elapsedMilliseconds
-                    ))
-                } catch {
-                    uiDelegate?.diagnosticsDidUpdate("Jump error: \(error)")
-                }
-            }
-        }
-    }
-
     public func buildDiagnosticSummary() -> String {
         let displays = SkyLightBridge.managedDisplaySpaces()
         let spaceCount = displays.reduce(0) { $0 + $1.spaces.count }
@@ -352,16 +293,15 @@ public final class SnapSwitchController {
             applyEffects(effects)
 
         case .cancel:
-            if isPeekVisible {
+            let effects = stateMachine.handle(.cancelPressed)
+            if !effects.contains(.hideAndCancel), isPeekVisible {
                 isPeekVisible = false
                 uiDelegate?.switcherDidUpdatePeek(
                     window: nil,
                     displays: sessionDisplays,
                     screenRecordingGranted: CGPreflightScreenCaptureAccess()
                 )
-                return
             }
-            let effects = stateMachine.handle(.cancelPressed)
             applyEffects(effects)
 
         case .modifierReleased:
@@ -374,6 +314,16 @@ public final class SnapSwitchController {
         if case let .jumpToIndex(index) = action {
             let effects = stateMachine.handle(.jumpToIndex(index))
             applyEffects(effects)
+            return
+        }
+        if case .hidePeek = action {
+            guard isPeekVisible else { return }
+            isPeekVisible = false
+            uiDelegate?.switcherDidUpdatePeek(
+                window: nil,
+                displays: sessionDisplays,
+                screenRecordingGranted: CGPreflightScreenCaptureAccess()
+            )
             return
         }
 
@@ -405,7 +355,10 @@ public final class SnapSwitchController {
         case .toggleHideApp:
             let displays = sessionDisplays
             Task { @MainActor [weak self] in
-                guard let isHiddenNow = await WindowActivator.toggleHideApp(target, displays: displays) else { return }
+                guard let isHiddenNow = await WindowActivator.toggleHideApp(target, displays: displays) else {
+                    NSSound.beep()
+                    return
+                }
                 guard let self, self.stateMachine.isVisible else { return }
                 let updatedSession: [WindowItem]
                 if isHiddenNow && !self.config.includeHiddenApps {
@@ -426,7 +379,10 @@ public final class SnapSwitchController {
         case .toggleMinimizeWindow:
             let displays = sessionDisplays
             Task { @MainActor [weak self] in
-                guard let isMinimizedNow = await WindowActivator.toggleMinimizeWindow(target, displays: displays) else { return }
+                guard let isMinimizedNow = await WindowActivator.toggleMinimizeWindow(target, displays: displays) else {
+                    NSSound.beep()
+                    return
+                }
                 guard let self, self.stateMachine.isVisible else { return }
                 let updatedSession: [WindowItem]
                 if isMinimizedNow && !self.config.includeMinimizedWindows {
@@ -444,16 +400,16 @@ public final class SnapSwitchController {
                 self.applyUpdatedSessionWindows(updatedSession)
             }
 
-        case .togglePeek:
-            isPeekVisible.toggle()
+        case .showPeek:
+            isPeekVisible = true
             let srGranted = CGPreflightScreenCaptureAccess()
             uiDelegate?.switcherDidUpdatePeek(
-                window: isPeekVisible ? target : nil,
+                window: target,
                 displays: sessionDisplays,
                 screenRecordingGranted: srGranted
             )
 
-        case .jumpToIndex:
+        case .hidePeek, .jumpToIndex:
             break
         }
     }
