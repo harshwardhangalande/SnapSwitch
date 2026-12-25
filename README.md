@@ -38,27 +38,6 @@ Both apps solve macOS window switching well. **AltTab** (`alt-tab-macos`) is a m
 
 *Factual comparison based on publicly available behavior of `alt-tab-macos`. SnapSwitch is an independent project and is not affiliated with or derived from AltTab.*
 
-## Free Core vs. Pro (Planned)
-
-Core switching features shipped today stay free for personal local builds. Pro is planned as a **one-time license** (no subscription) for signed/notarized auto-updating builds and advanced power-user workflows.
-
-### Free Core (Personal Builds, Today)
-- Instant Space jumping (`Auto`, `Modern macOS 27 IOHID`, `Legacy Dock Swipe`, `Safe Fallback`)
-- `⌘Tab` / `⌥Tab` / `⌃Tab` switching with `120 ms` quick-tap & `Shift`-only reverse
-- Live thumbnail grid, `Icons + Titles` fallback, and 2D arrow navigation
-- Quick actions (`W`, `Q`, `H`, `M`, `1`–`9` direct jump) and high-res **Peek** (`E` / `` ` `` / `Space`)
-- Start at Login, diagnostics copy, and `snapswitch-probe` CLI
-
-### SnapSwitch Pro (Planned — One-Time License)
-- Signed, notarized, auto-updating releases (zero manual cert setup)
-- **Space Swimlanes:** Group windows visually in left-to-right physical Space order
-- **Window Teleport:** Pull/push windows across Spaces without switching
-- **Pinned Duo Warp:** Instant ping-pong between two pinned windows across Spaces
-- **Named Contexts:** Tag and filter windows into *Work*, *Study*, or *Focus* sets
-- **Smart Privacy Blur:** Auto-blur sensitive apps during screen sharing or calls
-- **Fuzzy Type-to-Filter & Trackpad Haptic Scrub:** Keyboard filtering and `NSHapticFeedbackManager` scroll scrubbing
-- **Cursor-Follow Switch & Speed Telemetry:** Multi-monitor cursor centering + cumulative animation time saved
-
 ## Requirements
 
 - macOS 15+ (tested on macOS 27.3 `arm64`)
@@ -106,9 +85,9 @@ swift run snapswitch-probe jump right
 swift test
 ```
 
-## Commercial Packaging & Notarization
+## Packaging & Notarization
 
-`scripts/package-dmg.sh` provides the release pipeline template using `codesign --options runtime`, `xcrun notarytool`, `xcrun stapler`, and `hdiutil` to produce a notarized `.dmg`. License and update-checker seams live in [CommercialSeams.swift](Sources/SnapSwitchCore/Commercial/CommercialSeams.swift). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for permissive attributions.
+`scripts/package-dmg.sh` provides a release pipeline template using `codesign --options runtime`, `xcrun notarytool`, `xcrun stapler`, and `hdiutil` to produce a notarized `.dmg`. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for permissive attributions.
 
 ## License & Publishing Notes
 - Licensed under [LICENSE](LICENSE) (All Rights Reserved — Source-Available; personal local builds allowed, no redistribution).
