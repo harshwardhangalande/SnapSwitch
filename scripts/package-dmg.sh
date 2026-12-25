@@ -1,7 +1,7 @@
 #!/usr/bin/env zsh
 set -euo pipefail
 
-# Commercial Release & Notarization Template
+# Release & Notarization Pipeline Template
 # Usage:
 #   SNAPSWITCH_SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" \
 #   SNAPSWITCH_NOTARY_PROFILE="snapswitch-notary" \
