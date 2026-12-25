@@ -2,13 +2,16 @@ import AppKit
 import SnapSwitchCore
 
 @MainActor
-final class MenuBarController: NSObject {
+final class MenuBarController: NSObject, NSMenuDelegate {
     private let statusItem: NSStatusItem
     private weak var controller: SnapSwitchController?
     private let onOpenSettings: () -> Void
 
     private let statusMenuItem = NSMenuItem(title: "Checking permissions…", action: nil, keyEquivalent: "")
     private let grantAXMenuItem = NSMenuItem(title: "Grant Accessibility Permission…", action: #selector(grantAccessibilityClicked), keyEquivalent: "")
+    private let grantSRMenuItem = NSMenuItem(title: "Grant Screen Recording for Previews…", action: #selector(grantScreenRecordingClicked), keyEquivalent: "")
+    private let relaunchSRMenuItem = NSMenuItem(title: "Relaunch SnapSwitch to Activate Previews", action: #selector(relaunchForSRClicked), keyEquivalent: "")
+    private let startAtLoginMenuItem = NSMenuItem(title: "Start at Login", action: #selector(toggleStartAtLoginClicked), keyEquivalent: "")
 
     init(controller: SnapSwitchController, onOpenSettings: @escaping () -> Void) {
         self.controller = controller
@@ -18,7 +21,11 @@ final class MenuBarController: NSObject {
         setupStatusItem()
     }
 
-    func updatePermissions(_ status: PermissionStatus, hotkeyLabel: String) {
+    func updatePermissions(
+        _ status: PermissionStatus,
+        hotkeyLabel: String,
+        displayMode: SwitcherDisplayMode
+    ) {
         if status.accessibilityGranted {
             statusMenuItem.title = "Ready (\(hotkeyLabel) • Instant Space Jump)"
             grantAXMenuItem.isHidden = true
@@ -26,6 +33,11 @@ final class MenuBarController: NSObject {
             statusMenuItem.title = "Accessibility Required"
             grantAXMenuItem.isHidden = false
         }
+
+        let needsSR = (displayMode == .thumbnails && !status.screenRecordingGranted)
+        grantSRMenuItem.isHidden = !needsSR
+        let needsRelaunch = (displayMode == .thumbnails && status.screenRecordingNeedsRelaunch)
+        relaunchSRMenuItem.isHidden = !needsRelaunch
     }
 
     private func setupStatusItem() {
@@ -39,17 +51,34 @@ final class MenuBarController: NSObject {
         }
 
         let menu = NSMenu()
+        menu.delegate = self
         statusMenuItem.isEnabled = false
         menu.addItem(statusMenuItem)
 
         grantAXMenuItem.target = self
         menu.addItem(grantAXMenuItem)
 
+        grantSRMenuItem.target = self
+        grantSRMenuItem.isHidden = true
+        menu.addItem(grantSRMenuItem)
+
+        relaunchSRMenuItem.target = self
+        relaunchSRMenuItem.isHidden = true
+        menu.addItem(relaunchSRMenuItem)
+
         menu.addItem(.separator())
 
         let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettingsClicked), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
+
+        startAtLoginMenuItem.target = self
+        startAtLoginMenuItem.state = LaunchAtLoginManager.currentState().isChecked ? .on : .off
+        menu.addItem(startAtLoginMenuItem)
+
+        let previewItem = NSMenuItem(title: "Preview Switcher Overlay", action: #selector(previewOverlayClicked), keyEquivalent: "")
+        previewItem.target = self
+        menu.addItem(previewItem)
 
         let jumpLeftItem = NSMenuItem(title: "Test Space Jump ←", action: #selector(testJumpLeft), keyEquivalent: "")
         jumpLeftItem.target = self
@@ -69,12 +98,45 @@ final class MenuBarController: NSObject {
     }
 
     @objc private func grantAccessibilityClicked() {
-        controller?.requestAccessibilityPrompt()
+        if let controller, !controller.currentPermissions().accessibilityGranted {
+            controller.requestAccessibilityPrompt()
+        }
         PermissionManager.openAccessibilitySettings()
+    }
+
+    @objc private func grantScreenRecordingClicked() {
+        PermissionManager.openScreenRecordingSettings()
+    }
+
+    @objc private func relaunchForSRClicked() {
+        controller?.relaunchApplication()
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        startAtLoginMenuItem.state = LaunchAtLoginManager.currentState().isChecked ? .on : .off
+    }
+
+    @objc private func toggleStartAtLoginClicked() {
+        let shouldEnable = !LaunchAtLoginManager.currentState().isChecked
+        let result = LaunchAtLoginManager.setEnabled(shouldEnable)
+        switch result {
+        case let .success(state):
+            startAtLoginMenuItem.state = state.isChecked ? .on : .off
+            if state == .requiresApproval {
+                LaunchAtLoginManager.openLoginItemsSettings()
+            }
+        case let .failure(error):
+            startAtLoginMenuItem.state = LaunchAtLoginManager.currentState().isChecked ? .on : .off
+            controller?.uiDelegate?.diagnosticsDidUpdate("Start at Login error: \(error.localizedDescription)")
+        }
     }
 
     @objc private func openSettingsClicked() {
         onOpenSettings()
+    }
+
+    @objc private func previewOverlayClicked() {
+        controller?.previewOverlayForTesting()
     }
 
     @objc private func testJumpLeft() {

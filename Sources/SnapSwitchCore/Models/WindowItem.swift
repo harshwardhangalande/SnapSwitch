@@ -46,6 +46,25 @@ public struct WindowItem: Sendable, Equatable, Identifiable {
         return trimmed.isEmpty ? appName : trimmed
     }
 
+    public func withState(
+        isMinimized: Bool? = nil,
+        isHidden: Bool? = nil,
+        isOnScreen: Bool? = nil
+    ) -> WindowItem {
+        WindowItem(
+            id: id,
+            pid: pid,
+            appName: appName,
+            bundleIdentifier: bundleIdentifier,
+            title: title,
+            bounds: bounds,
+            spaceIDs: spaceIDs,
+            isMinimized: isMinimized ?? self.isMinimized,
+            isHidden: isHidden ?? self.isHidden,
+            isOnScreen: isOnScreen ?? self.isOnScreen
+        )
+    }
+
     public func spaceBadge(in displays: [DisplaySpacesDescriptor]) -> String? {
         guard let spaceID = primarySpaceID else {
             if isMinimized { return "Minimized" }

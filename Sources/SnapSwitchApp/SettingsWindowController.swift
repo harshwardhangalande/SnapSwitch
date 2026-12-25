@@ -11,6 +11,7 @@ final class SettingsWindowController: NSWindowController {
     private let srButton = NSButton(title: "Open Settings", target: nil, action: nil)
 
     private let hotkeyPopup = NSPopUpButton()
+    private let overrideCommandTabCheckbox = NSButton(checkboxWithTitle: "Override macOS ⌘Tab Switcher", target: nil, action: nil)
     private let backendPopup = NSPopUpButton()
     private let scopePopup = NSPopUpButton()
     private let displayModePopup = NSPopUpButton()
@@ -23,12 +24,13 @@ final class SettingsWindowController: NSWindowController {
     private let badgesCheckbox = NSButton(checkboxWithTitle: "Show Space Badges", target: nil, action: nil)
     private let minimizedCheckbox = NSButton(checkboxWithTitle: "Include Minimized Windows", target: nil, action: nil)
     private let hiddenCheckbox = NSButton(checkboxWithTitle: "Include Hidden Apps", target: nil, action: nil)
+    private let startAtLoginCheckbox = NSButton(checkboxWithTitle: "Start SnapSwitch at Login", target: nil, action: nil)
     private let diagnosticLabel = NSTextField(labelWithString: "Ready")
 
     init(controller: SnapSwitchController) {
         self.controller = controller
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 500, height: 520),
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 582),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -52,10 +54,11 @@ final class SettingsWindowController: NSWindowController {
         if let controller {
             updatePermissions(controller.currentPermissions())
         }
-        NSApp.activate(ignoringOtherApps: true)
         window?.center()
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+        controller?.refreshWindowsNow()
     }
 
     func updatePermissions(_ status: PermissionStatus) {
@@ -63,8 +66,19 @@ final class SettingsWindowController: NSWindowController {
         axStatusLabel.textColor = status.accessibilityGranted ? .systemGreen : .systemOrange
         axButton.isHidden = status.accessibilityGranted
 
-        srStatusLabel.stringValue = status.screenRecordingGranted ? "Granted" : "Optional (only for Thumbnails)"
-        srStatusLabel.textColor = status.screenRecordingGranted ? .systemGreen : .secondaryLabelColor
+        if status.screenRecordingNeedsRelaunch {
+            srStatusLabel.stringValue = "Granted — Relaunch Required to Activate"
+            srStatusLabel.textColor = .systemOrange
+            srButton.title = "Relaunch Now"
+            srButton.action = #selector(relaunchApp)
+            srButton.isHidden = false
+        } else {
+            srStatusLabel.stringValue = status.screenRecordingGranted ? "Granted" : "Optional (only for Thumbnails)"
+            srStatusLabel.textColor = status.screenRecordingGranted ? .systemGreen : .secondaryLabelColor
+            srButton.title = "Open Settings"
+            srButton.action = #selector(openScreenRecording)
+            srButton.isHidden = false
+        }
     }
 
     func setDiagnosticMessage(_ message: String) {
@@ -102,10 +116,14 @@ final class SettingsWindowController: NSWindowController {
         // Behavior
         root.addArrangedSubview(sectionHeader("Switching & Space Behavior"))
 
-        hotkeyPopup.addItems(withTitles: ["⌥Tab (Windows-style)", "⌃Tab", "⌘Tab"])
+        hotkeyPopup.addItems(withTitles: ["⌥Tab (Windows-style)", "⌃Tab", "⌘Tab (Replace macOS Switcher)"])
         hotkeyPopup.target = self
         hotkeyPopup.action = #selector(settingsChanged)
         root.addArrangedSubview(labeledRow("Hotkey:", control: hotkeyPopup))
+
+        overrideCommandTabCheckbox.target = self
+        overrideCommandTabCheckbox.action = #selector(settingsChanged)
+        root.addArrangedSubview(overrideCommandTabCheckbox)
 
         backendPopup.addItems(withTitles: ["Auto (Recommended)", "Modern macOS 27 IOHID", "Legacy Dock Swipe", "Safe Fallback (Native Animation)"])
         backendPopup.target = self
@@ -129,14 +147,15 @@ final class SettingsWindowController: NSWindowController {
         delayStack.orientation = .horizontal
         delayStack.spacing = 8
         delaySlider.widthAnchor.constraint(equalToConstant: 200).isActive = true
-        root.addArrangedSubview(labeledRow("Popup Delay:", control: delayStack))
+        delaySlider.toolTip = "Quick taps released faster than this switch to the previous window without showing the overlay"
+        root.addArrangedSubview(labeledRow("Quick-Tap Delay:", control: delayStack))
 
         root.addArrangedSubview(separator())
 
         // Appearance
         root.addArrangedSubview(sectionHeader("Appearance"))
 
-        displayModePopup.addItems(withTitles: ["Icons + Titles (Fastest)", "Icons + Titles + Live Thumbnails"])
+        displayModePopup.addItems(withTitles: ["Window Previews + Icons (AltTab Style)", "Icons + Titles Only (No Screen Recording)"])
         displayModePopup.target = self
         displayModePopup.action = #selector(displayModeChanged)
         root.addArrangedSubview(labeledRow("Display Style:", control: displayModePopup))
@@ -152,13 +171,18 @@ final class SettingsWindowController: NSWindowController {
             root.addArrangedSubview(box)
         }
 
+        startAtLoginCheckbox.target = self
+        startAtLoginCheckbox.action = #selector(startAtLoginChanged)
+        root.addArrangedSubview(startAtLoginCheckbox)
+
         root.addArrangedSubview(separator())
 
         // Diagnostics
         let leftBtn = NSButton(title: "Test Jump ←", target: self, action: #selector(testLeft))
         let rightBtn = NSButton(title: "Test Jump →", target: self, action: #selector(testRight))
+        let previewBtn = NSButton(title: "Preview Overlay", target: self, action: #selector(previewOverlay))
         let copyBtn = NSButton(title: "Copy Diagnostics", target: self, action: #selector(copyDiagnostics))
-        let diagButtons = NSStackView(views: [leftBtn, rightBtn, copyBtn])
+        let diagButtons = NSStackView(views: [leftBtn, rightBtn, previewBtn, copyBtn])
         diagButtons.orientation = .horizontal
         diagButtons.spacing = 8
         root.addArrangedSubview(diagButtons)
@@ -178,6 +202,10 @@ final class SettingsWindowController: NSWindowController {
         default: hotkeyPopup.selectItem(at: 0)
         }
 
+        let isCommandPrimary = config.hotkey.modifierFlagsRawValue == CGEventFlags.maskCommand.rawValue
+        overrideCommandTabCheckbox.state = (isCommandPrimary || config.overrideCommandTab) ? .on : .off
+        overrideCommandTabCheckbox.isEnabled = !isCommandPrimary
+
         switch config.spaceBackendMode {
         case .auto: backendPopup.selectItem(at: 0)
         case .modernMacOS27: backendPopup.selectItem(at: 1)
@@ -192,8 +220,8 @@ final class SettingsWindowController: NSWindowController {
         }
 
         switch config.displayMode {
-        case .iconsAndTitles: displayModePopup.selectItem(at: 0)
-        case .thumbnails: displayModePopup.selectItem(at: 1)
+        case .thumbnails: displayModePopup.selectItem(at: 0)
+        case .iconsAndTitles: displayModePopup.selectItem(at: 1)
         }
 
         switch config.screenTarget {
@@ -201,6 +229,8 @@ final class SettingsWindowController: NSWindowController {
         case .cursorScreen: screenTargetPopup.selectItem(at: 1)
         case .mainMenuBarScreen: screenTargetPopup.selectItem(at: 2)
         }
+
+        startAtLoginCheckbox.state = LaunchAtLoginManager.currentState().isChecked ? .on : .off
 
         delaySlider.integerValue = config.apparitionDelayMs
         delayValueLabel.stringValue = "\(config.apparitionDelayMs) ms"
@@ -219,12 +249,27 @@ final class SettingsWindowController: NSWindowController {
     }
 
     @objc private func displayModeChanged() {
-        if displayModePopup.indexOfSelectedItem == 1,
-           let controller,
-           !controller.currentPermissions().screenRecordingGranted {
-            controller.requestScreenRecordingPrompt()
-        }
         settingsChanged()
+    }
+
+    @objc private func startAtLoginChanged() {
+        let shouldEnable = startAtLoginCheckbox.state == .on
+        switch LaunchAtLoginManager.setEnabled(shouldEnable) {
+        case let .success(state):
+            startAtLoginCheckbox.state = state.isChecked ? .on : .off
+            switch state {
+            case .enabled:
+                diagnosticLabel.stringValue = "SnapSwitch will launch automatically at login."
+            case .requiresApproval:
+                diagnosticLabel.stringValue = "Approve SnapSwitch in System Settings → General → Login Items."
+                LaunchAtLoginManager.openLoginItemsSettings()
+            case .disabled:
+                diagnosticLabel.stringValue = "Start at Login disabled."
+            }
+        case let .failure(error):
+            startAtLoginCheckbox.state = LaunchAtLoginManager.currentState().isChecked ? .on : .off
+            diagnosticLabel.stringValue = "Start at Login failed: \(error.localizedDescription)"
+        }
     }
 
     @objc private func settingsChanged() {
@@ -235,6 +280,16 @@ final class SettingsWindowController: NSWindowController {
         case 1: next.hotkey = .controlTab
         case 2: next.hotkey = .commandTab
         default: next.hotkey = .optionTab
+        }
+
+        let isCommandPrimary = next.hotkey.modifierFlagsRawValue == CGEventFlags.maskCommand.rawValue
+        if isCommandPrimary {
+            next.overrideCommandTab = true
+            overrideCommandTabCheckbox.state = .on
+            overrideCommandTabCheckbox.isEnabled = false
+        } else {
+            overrideCommandTabCheckbox.isEnabled = true
+            next.overrideCommandTab = overrideCommandTabCheckbox.state == .on
         }
 
         switch backendPopup.indexOfSelectedItem {
@@ -250,7 +305,7 @@ final class SettingsWindowController: NSWindowController {
         default: next.spaceScope = .allSpaces
         }
 
-        next.displayMode = displayModePopup.indexOfSelectedItem == 1 ? .thumbnails : .iconsAndTitles
+        next.displayMode = displayModePopup.indexOfSelectedItem == 0 ? .thumbnails : .iconsAndTitles
 
         switch screenTargetPopup.indexOfSelectedItem {
         case 1: next.screenTarget = .cursorScreen
@@ -268,13 +323,18 @@ final class SettingsWindowController: NSWindowController {
     }
 
     @objc private func openAccessibility() {
-        controller?.requestAccessibilityPrompt()
+        if let controller, !controller.currentPermissions().accessibilityGranted {
+            controller.requestAccessibilityPrompt()
+        }
         PermissionManager.openAccessibilitySettings()
     }
 
     @objc private func openScreenRecording() {
-        controller?.requestScreenRecordingPrompt()
         PermissionManager.openScreenRecordingSettings()
+    }
+
+    @objc private func relaunchApp() {
+        controller?.relaunchApplication()
     }
 
     @objc private func testLeft() {
@@ -283,6 +343,10 @@ final class SettingsWindowController: NSWindowController {
 
     @objc private func testRight() {
         controller?.testSpaceJump(direction: .right)
+    }
+
+    @objc private func previewOverlay() {
+        controller?.previewOverlayForTesting()
     }
 
     @objc private func copyDiagnostics() {

@@ -1,9 +1,11 @@
+import CoreGraphics
 import Foundation
 
 public enum HotkeyInputEvent: Sendable, Equatable {
     case nextPressed(windowCount: Int)
     case prevPressed(windowCount: Int)
-    case moveSelection(delta: Int)
+    case navigate(NavigationDirection)
+    case jumpToIndex(Int)
     case rowHovered(index: Int)
     case rowClicked(index: Int)
     case commitCurrentPressed
@@ -30,6 +32,8 @@ public struct HotkeyStateMachine: Sendable, Equatable {
 
     public private(set) var phase: Phase = .idle
     public var apparitionDelayMs: Int
+    public var navigationFrames: [CGRect] = []
+    public var displayMode: SwitcherDisplayMode = .thumbnails
 
     public init(apparitionDelayMs: Int = 0) {
         self.apparitionDelayMs = max(0, apparitionDelayMs)
@@ -61,13 +65,29 @@ public struct HotkeyStateMachine: Sendable, Equatable {
         case let .prevPressed(windowCount):
             return handleStep(step: -1, windowCount: windowCount)
 
-        case let .moveSelection(delta):
-            guard case let .visible(selectedIndex, windowCount) = phase, windowCount > 0 else {
+        case let .navigate(direction):
+            switch phase {
+            case .idle:
                 return []
+            case let .pendingShow(selectedIndex, windowCount):
+                guard windowCount > 0 else { return [] }
+                let next = nextIndexForNavigation(
+                    from: selectedIndex,
+                    direction: direction,
+                    windowCount: windowCount
+                )
+                phase = .visible(selectedIndex: next, windowCount: windowCount)
+                return [.cancelApparitionTimer, .showSwitcher(selectedIndex: next)]
+            case let .visible(selectedIndex, windowCount):
+                guard windowCount > 0 else { return [] }
+                let next = nextIndexForNavigation(
+                    from: selectedIndex,
+                    direction: direction,
+                    windowCount: windowCount
+                )
+                phase = .visible(selectedIndex: next, windowCount: windowCount)
+                return [.updateSelection(selectedIndex: next)]
             }
-            let next = wrappedIndex(selectedIndex + delta, count: windowCount)
-            phase = .visible(selectedIndex: next, windowCount: windowCount)
-            return [.updateSelection(selectedIndex: next)]
 
         case let .rowHovered(index):
             guard case let .visible(_, windowCount) = phase, index >= 0 && index < windowCount else {
@@ -82,6 +102,20 @@ public struct HotkeyStateMachine: Sendable, Equatable {
             }
             phase = .idle
             return [.hideAndCommit(selectedIndex: index)]
+
+        case let .jumpToIndex(index):
+            switch phase {
+            case .idle:
+                return []
+            case let .pendingShow(_, windowCount):
+                guard index >= 0 && index < windowCount else { return [] }
+                phase = .idle
+                return [.cancelApparitionTimer, .hideAndCommit(selectedIndex: index)]
+            case let .visible(_, windowCount):
+                guard index >= 0 && index < windowCount else { return [] }
+                phase = .idle
+                return [.hideAndCommit(selectedIndex: index)]
+            }
 
         case .commitCurrentPressed:
             switch phase {
@@ -128,6 +162,19 @@ public struct HotkeyStateMachine: Sendable, Equatable {
         }
     }
 
+    public mutating func syncWindowCount(_ newCount: Int) {
+        switch phase {
+        case .idle:
+            break
+        case let .pendingShow(selectedIndex, _):
+            let clamped = max(0, min(selectedIndex, max(0, newCount - 1)))
+            phase = .pendingShow(selectedIndex: clamped, windowCount: newCount)
+        case let .visible(selectedIndex, _):
+            let clamped = max(0, min(selectedIndex, max(0, newCount - 1)))
+            phase = .visible(selectedIndex: clamped, windowCount: newCount)
+        }
+    }
+
     private mutating func handleStep(step: Int, windowCount: Int) -> [HotkeyEffect] {
         guard windowCount > 0 else {
             return []
@@ -155,6 +202,23 @@ public struct HotkeyStateMachine: Sendable, Equatable {
             phase = .visible(selectedIndex: next, windowCount: count)
             return [.updateSelection(selectedIndex: next)]
         }
+    }
+
+    private func nextIndexForNavigation(
+        from selectedIndex: Int,
+        direction: NavigationDirection,
+        windowCount: Int
+    ) -> Int {
+        if navigationFrames.count == windowCount {
+            return SwitcherLayoutCalculator.nextIndex(
+                from: selectedIndex,
+                direction: direction,
+                frames: navigationFrames,
+                displayMode: displayMode
+            )
+        }
+        let delta = (direction == .left || direction == .up) ? -1 : 1
+        return wrappedIndex(selectedIndex + delta, count: windowCount)
     }
 
     private func wrappedIndex(_ raw: Int, count: Int) -> Int {

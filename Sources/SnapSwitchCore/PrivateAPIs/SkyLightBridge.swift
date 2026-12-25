@@ -73,6 +73,15 @@ public enum SkyLightBridge {
         ss_set_front_process(pid, windowID)
     }
 
+    @discardableResult
+    public static func makeKeyWindow(pid: pid_t, windowID: WindowID) -> Bool {
+        ss_make_key_window(pid, windowID)
+    }
+
+    public static func captureWindowImage(windowID: WindowID) -> CGImage? {
+        ss_capture_window_image(windowID)?.takeRetainedValue()
+    }
+
     // MARK: - Parsing
 
     private static func parseDisplayDictionary(

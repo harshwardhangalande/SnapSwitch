@@ -35,15 +35,16 @@ swift run snapswitch-probe jump right
 swift test
 ```
 
-## Keeping Accessibility Sticky Across Local Rebuilds
+## Keeping Permissions Sticky Across Local Rebuilds
 
-Ad-hoc signed (`-`) local rebuilds can cause macOS TCC to require re-toggling Accessibility. To avoid that during active development:
-1. Open **Keychain Access → Certificate Assistant → Create a Certificate…**
-2. Name it `SnapSwitch Dev`, Identity Type `Self Signed Root`, Certificate Type `Code Signing`.
-3. Build with:
-   ```zsh
-   SNAPSWITCH_SIGN_IDENTITY="SnapSwitch Dev" ./scripts/run-dev.sh
-   ```
+Ad-hoc signed (`-`) local rebuilds change the binary hash (`cdhash`), causing macOS TCC to re-ask for Accessibility and Screen Recording on every build. Run the one-time setup script once:
+
+```zsh
+./scripts/setup-dev-cert.sh
+./scripts/build-app.sh --release
+```
+
+This creates and trusts a local `SnapSwitch Dev` code-signing certificate in your login keychain and resets stale ad-hoc TCC entries. Future runs of `./scripts/build-app.sh` and `./scripts/run-dev.sh` automatically pick up `SnapSwitch Dev`, so you only grant permissions once.
 
 ## Commercial Packaging & Notarization
 

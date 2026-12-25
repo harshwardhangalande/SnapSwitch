@@ -37,8 +37,15 @@ CFArrayRef _Nullable ss_copy_spaces_for_windows(SSCGSConnectionID cid, uint32_t 
 /// Brings a target process and optional window to the front using SkyLight private SPI.
 bool ss_set_front_process(pid_t pid, uint32_t wid);
 
+/// Sends a SkyLight key-window event record for the specified process and window ID.
+bool ss_make_key_window(pid_t pid, uint32_t wid);
+
 /// Resolves the CGWindowID backing an AXUIElement window using _AXUIElementGetWindow.
 bool ss_ax_element_window_id(AXUIElementRef element, CGWindowID *out_window_id);
+
+/// Captures a window backing surface directly from SkyLight (works across inactive Spaces).
+/// Caller owns the returned CGImageRef (Create/Copy rule).
+CGImageRef _Nullable ss_capture_window_image(uint32_t wid);
 
 /// Returns true on macOS 27+ where synthetic dock swipes require serialized IOHID augmentation.
 bool ss_requires_modern_dock_swipe(void);

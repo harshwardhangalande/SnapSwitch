@@ -40,7 +40,8 @@ let package = Package(
             dependencies: ["SnapSwitchCore"],
             path: "Sources/SnapSwitchApp",
             linkerSettings: [
-                .linkedFramework("AppKit")
+                .linkedFramework("AppKit"),
+                .linkedFramework("ServiceManagement")
             ]
         ),
         .executableTarget(

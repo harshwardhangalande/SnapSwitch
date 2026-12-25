@@ -50,6 +50,7 @@ public struct HotkeyBinding: Sendable, Equatable, Codable {
 
 public struct SwitcherConfig: Sendable, Equatable, Codable {
     public var hotkey: HotkeyBinding
+    public var overrideCommandTab: Bool
     public var apparitionDelayMs: Int
     public var displayMode: SwitcherDisplayMode
     public var spaceScope: SwitcherSpaceScope
@@ -62,8 +63,9 @@ public struct SwitcherConfig: Sendable, Equatable, Codable {
 
     public init(
         hotkey: HotkeyBinding = .optionTab,
-        apparitionDelayMs: Int = 0,
-        displayMode: SwitcherDisplayMode = .iconsAndTitles,
+        overrideCommandTab: Bool = true,
+        apparitionDelayMs: Int = 120,
+        displayMode: SwitcherDisplayMode = .thumbnails,
         spaceScope: SwitcherSpaceScope = .allSpaces,
         screenTarget: SwitcherScreenTarget = .activeScreen,
         spaceBackendMode: SpaceBackendMode = .auto,
@@ -73,6 +75,7 @@ public struct SwitcherConfig: Sendable, Equatable, Codable {
         showSpaceBadges: Bool = true
     ) {
         self.hotkey = hotkey
+        self.overrideCommandTab = overrideCommandTab
         self.apparitionDelayMs = max(0, min(500, apparitionDelayMs))
         self.displayMode = displayMode
         self.spaceScope = spaceScope
@@ -82,6 +85,67 @@ public struct SwitcherConfig: Sendable, Equatable, Codable {
         self.includeMinimizedWindows = includeMinimizedWindows
         self.includeHiddenApps = includeHiddenApps
         self.showSpaceBadges = showSpaceBadges
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case hotkey
+        case overrideCommandTab
+        case apparitionDelayMs
+        case displayMode
+        case spaceScope
+        case screenTarget
+        case spaceBackendMode
+        case enableInstantSpaceJump
+        case includeMinimizedWindows
+        case includeHiddenApps
+        case showSpaceBadges
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let hotkey = try container.decodeIfPresent(HotkeyBinding.self, forKey: .hotkey) ?? .optionTab
+        let overrideCommandTab = try container.decodeIfPresent(Bool.self, forKey: .overrideCommandTab) ?? true
+        let apparitionDelayMs = try container.decodeIfPresent(Int.self, forKey: .apparitionDelayMs) ?? 120
+        let displayMode = try container.decodeIfPresent(SwitcherDisplayMode.self, forKey: .displayMode) ?? .thumbnails
+        let spaceScope = try container.decodeIfPresent(SwitcherSpaceScope.self, forKey: .spaceScope) ?? .allSpaces
+        let screenTarget = try container.decodeIfPresent(SwitcherScreenTarget.self, forKey: .screenTarget) ?? .activeScreen
+        let spaceBackendMode = try container.decodeIfPresent(SpaceBackendMode.self, forKey: .spaceBackendMode) ?? .auto
+        let enableInstantSpaceJump = try container.decodeIfPresent(Bool.self, forKey: .enableInstantSpaceJump) ?? true
+        let includeMinimizedWindows = try container.decodeIfPresent(Bool.self, forKey: .includeMinimizedWindows) ?? true
+        let includeHiddenApps = try container.decodeIfPresent(Bool.self, forKey: .includeHiddenApps) ?? true
+        let showSpaceBadges = try container.decodeIfPresent(Bool.self, forKey: .showSpaceBadges) ?? true
+
+        self.init(
+            hotkey: hotkey,
+            overrideCommandTab: overrideCommandTab,
+            apparitionDelayMs: apparitionDelayMs,
+            displayMode: displayMode,
+            spaceScope: spaceScope,
+            screenTarget: screenTarget,
+            spaceBackendMode: spaceBackendMode,
+            enableInstantSpaceJump: enableInstantSpaceJump,
+            includeMinimizedWindows: includeMinimizedWindows,
+            includeHiddenApps: includeHiddenApps,
+            showSpaceBadges: showSpaceBadges
+        )
+    }
+
+    public var activeHotkeys: [HotkeyBinding] {
+        var result = [hotkey]
+        if overrideCommandTab && hotkey.modifierFlagsRawValue != HotkeyBinding.commandTab.modifierFlagsRawValue {
+            result.append(.commandTab)
+        }
+        return result
+    }
+
+    public var hotkeySummaryLabel: String {
+        if hotkey.modifierFlagsRawValue == HotkeyBinding.commandTab.modifierFlagsRawValue {
+            return hotkey.displayLabel
+        }
+        if overrideCommandTab {
+            return "\(hotkey.displayLabel) + \(HotkeyBinding.commandTab.displayLabel)"
+        }
+        return hotkey.displayLabel
     }
 
     public static let `default` = SwitcherConfig()

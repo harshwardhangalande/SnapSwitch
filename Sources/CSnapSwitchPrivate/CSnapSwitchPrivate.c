@@ -175,9 +175,56 @@ bool ss_set_front_process(pid_t pid, uint32_t wid) {
         return false;
     }
 
-    // 0x200 (kCPSUserGenerated) / 0x2 depending on call site; 0x200 matches user-generated window focus.
+    // 0x200 (kCPSUserGenerated) matches user-generated window focus.
     CGError err = set_front_fn(&psn, wid, 0x200);
     return err == kCGErrorSuccess;
+}
+
+bool ss_make_key_window(pid_t pid, uint32_t wid) {
+    if (wid == 0) {
+        return false;
+    }
+
+    typedef OSStatus (*get_psn_fn_t)(pid_t, SSProcessSerialNumber *);
+    typedef CGError (*post_event_fn_t)(SSProcessSerialNumber *, uint8_t *);
+
+    static get_psn_fn_t get_psn_fn = NULL;
+    static post_event_fn_t post_event_fn = NULL;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        void *hi = hiservices_handle();
+        if (hi) {
+            get_psn_fn = (get_psn_fn_t)dlsym(hi, "GetProcessForPID");
+        }
+        void *sl = skylight_handle();
+        if (sl) {
+            post_event_fn = (post_event_fn_t)dlsym(sl, "SLPSPostEventRecordTo");
+        }
+    });
+
+    if (!get_psn_fn || !post_event_fn) {
+        return false;
+    }
+
+    SSProcessSerialNumber psn = {0, 0};
+    if (get_psn_fn(pid, &psn) != noErr) {
+        return false;
+    }
+
+    uint8_t bytes[0xf8] = {0};
+    bytes[0x04] = 0xf8;
+    bytes[0x3a] = 0x10;
+    memcpy(bytes + 0x3c, &wid, sizeof(uint32_t));
+    memcpy(bytes + 0x14, "\x80\x84\x2e\xc1", 4);
+    memcpy(bytes + 0x1c, "\x80\x84\x2e\xc1", 4);
+    memcpy(bytes + 0x24, "\x80\x84\x2e\xc1", 4);
+    memcpy(bytes + 0x2c, "\x80\x84\x2e\xc1", 4);
+
+    bytes[0x08] = 0x01;
+    CGError err1 = post_event_fn(&psn, bytes);
+    bytes[0x08] = 0x02;
+    CGError err2 = post_event_fn(&psn, bytes);
+    return err1 == kCGErrorSuccess && err2 == kCGErrorSuccess;
 }
 
 bool ss_ax_element_window_id(AXUIElementRef element, CGWindowID *out_window_id) {
@@ -205,6 +252,66 @@ bool ss_ax_element_window_id(AXUIElementRef element, CGWindowID *out_window_id) 
         return true;
     }
     return false;
+}
+
+static bool ss_cgimage_is_usable(CGImageRef _Nullable img) {
+    return img != NULL && CGImageGetWidth(img) >= 2 && CGImageGetHeight(img) >= 2;
+}
+
+CGImageRef _Nullable ss_capture_window_image(uint32_t wid) {
+    if (wid == 0) {
+        return NULL;
+    }
+
+    typedef CFArrayRef _Nullable (*hw_capture_fn_t)(SSCGSConnectionID, uint32_t *, int32_t, uint32_t);
+    static hw_capture_fn_t hw_capture_fn = NULL;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        void *sl = skylight_handle();
+        if (sl) {
+            hw_capture_fn = (hw_capture_fn_t)dlsym(sl, "SLSHWCaptureWindowList");
+            if (!hw_capture_fn) {
+                hw_capture_fn = (hw_capture_fn_t)dlsym(sl, "CGSHWCaptureWindowList");
+            }
+        }
+    });
+
+    SSCGSConnectionID cid = ss_main_connection_id();
+    if (!hw_capture_fn || cid == 0) {
+        return NULL;
+    }
+
+    uint32_t window_id = wid;
+    // (1 << 11): IgnoreGlobalClipShape, (1 << 9): NominalResolution, (1 << 8): BestResolution.
+    const uint32_t hw_option_candidates[4] = {
+        (1u << 11) | (1u << 9),
+        (1u << 11) | (1u << 8),
+        (1u << 11),
+        0u
+    };
+
+    for (size_t i = 0; i < 4; i++) {
+        CFArrayRef images = hw_capture_fn(cid, &window_id, 1, hw_option_candidates[i]);
+        if (!images) {
+            continue;
+        }
+        CGImageRef captured = NULL;
+        if (CFArrayGetCount(images) > 0) {
+            const void *item = CFArrayGetValueAtIndex(images, 0);
+            if (item && CFGetTypeID(item) == CGImageGetTypeID()) {
+                CGImageRef candidate = (CGImageRef)item;
+                if (ss_cgimage_is_usable(candidate)) {
+                    captured = (CGImageRef)CGImageRetain(candidate);
+                }
+            }
+        }
+        CFRelease(images);
+        if (captured) {
+            return captured;
+        }
+    }
+
+    return NULL;
 }
 
 // MARK: - OS & Preferences Detection

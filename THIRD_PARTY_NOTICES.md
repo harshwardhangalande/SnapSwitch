@@ -19,3 +19,6 @@ Portions of the macOS Space-switching dock-swipe augmentation and serialized IOH
 
 ### joshuarli/iss (0BSD License)
 Additional reference on macOS 27 `CGEvent` field `4205` serialization and legacy dock-swipe event construction from `joshuarli/iss` (Copyright (c) 2026 joshuarli, 0BSD).
+
+### asmvik/yabai (MIT License)
+Reference for `SLSHWCaptureWindowList` (`(1 << 11) | (1 << 8)`) and SkyLight key-window `SLPSPostEventRecordTo` event record structure from `asmvik/yabai` (Copyright (c) 2019 Åsmund Vikane, MIT).

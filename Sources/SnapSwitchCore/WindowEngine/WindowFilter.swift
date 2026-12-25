@@ -14,6 +14,7 @@ public struct RawWindowCandidate: Sendable, Equatable {
     public let isRegularApp: Bool
     public let isHiddenApp: Bool
     public let isMinimized: Bool
+    public let hasAXStandardSubrole: Bool
     public let spaceIDs: [SpaceID]
 
     public init(
@@ -29,6 +30,7 @@ public struct RawWindowCandidate: Sendable, Equatable {
         isRegularApp: Bool,
         isHiddenApp: Bool = false,
         isMinimized: Bool = false,
+        hasAXStandardSubrole: Bool = false,
         spaceIDs: [SpaceID]
     ) {
         self.id = id
@@ -43,13 +45,14 @@ public struct RawWindowCandidate: Sendable, Equatable {
         self.isRegularApp = isRegularApp
         self.isHiddenApp = isHiddenApp
         self.isMinimized = isMinimized
+        self.hasAXStandardSubrole = hasAXStandardSubrole
         self.spaceIDs = spaceIDs
     }
 }
 
 public enum WindowFilter {
     private static let minimumWidth: CGFloat = 60
-    private static let minimumHeight: CGFloat = 40
+    private static let minimumHeight: CGFloat = 80
 
     private static let excludedOwnerNames: Set<String> = [
         "Window Server",
@@ -62,40 +65,62 @@ public enum WindowFilter {
     ]
 
     public static func isStructuralCandidate(
+        id: WindowID = 0,
         layer: Int,
         alpha: Double,
         bounds: CGRect,
         ownerName: String,
+        title: String = "",
         pid: pid_t,
         excludedPID: pid_t,
+        excludedWindowIDs: Set<WindowID> = [],
         isRegularApp: Bool
     ) -> Bool {
-        guard pid != excludedPID else { return false }
-        guard isRegularApp else { return false }
+        if id != 0 && excludedWindowIDs.contains(id) {
+            return false
+        }
         guard layer == 0 else { return false }
         guard alpha > 0.01 else { return false }
         guard !excludedOwnerNames.contains(ownerName) else { return false }
         guard bounds.width >= minimumWidth && bounds.height >= minimumHeight else { return false }
-        return true
+
+        if pid == excludedPID {
+            // Allow SnapSwitch's own titled normal windows (e.g. "SnapSwitch Settings"),
+            // while excluding untitled helper windows or the switcher overlay itself.
+            let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            return !trimmedTitle.isEmpty
+        }
+
+        return isRegularApp
     }
 
     public static func filter(
         candidates: [RawWindowCandidate],
         config: SwitcherConfig,
         excludedPID: pid_t,
+        excludedWindowIDs: Set<WindowID> = [],
         activeSpaceID: SpaceID?,
         activeDisplaySpaceIDs: Set<SpaceID>
     ) -> [WindowItem] {
         let valid = candidates.filter { c in
             guard isStructuralCandidate(
+                id: c.id,
                 layer: c.layer,
                 alpha: c.alpha,
                 bounds: c.bounds,
                 ownerName: c.ownerName,
+                title: c.title,
                 pid: c.pid,
                 excludedPID: excludedPID,
+                excludedWindowIDs: excludedWindowIDs,
                 isRegularApp: c.isRegularApp
             ) else {
+                return false
+            }
+
+            let trimmed = c.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            // Reject macOS fullscreen toolbar/menu-bar overlay strips (e.g., 1440x52, 1440x117).
+            if trimmed.isEmpty && c.bounds.width >= 900 && c.bounds.height < 140 && !c.hasAXStandardSubrole {
                 return false
             }
 
@@ -106,8 +131,9 @@ public enum WindowFilter {
                 return false
             }
 
-            // A window on no Space is only meaningful if hidden or minimized.
-            if c.spaceIDs.isEmpty && !c.isHiddenApp && !c.isMinimized {
+            // A window on no Space is meaningful if hidden, minimized, confirmed standard AX window,
+            // or one of SnapSwitch's own titled utility windows.
+            if c.spaceIDs.isEmpty && !c.isHiddenApp && !c.isMinimized && !c.hasAXStandardSubrole && c.pid != excludedPID {
                 return false
             }
 
@@ -116,24 +142,43 @@ public enum WindowFilter {
                 return true
             case .currentSpace:
                 guard let activeSpaceID else { return true }
+                if c.spaceIDs.isEmpty && c.pid == excludedPID && c.isOnScreen {
+                    return true
+                }
                 return c.spaceIDs.contains(activeSpaceID)
             case .activeDisplay:
                 guard !activeDisplaySpaceIDs.isEmpty else { return true }
+                if c.spaceIDs.isEmpty && c.pid == excludedPID && c.isOnScreen {
+                    return true
+                }
                 return c.spaceIDs.contains(where: { activeDisplaySpaceIDs.contains($0) })
             }
         }
 
         // Deduplicate auxiliary blank-title Electron/Chromium helper surfaces that share
-        // the same (pid, primarySpaceID) as a real titled window.
+        // the same (pid, primarySpaceID) as a real titled window, and pick the largest-area
+        // surface when only untitled windows exist in a group.
         var keysWithTitledWindows: Set<WindowGroupKey> = []
+        var bestEmptyWindowByGroup: [WindowGroupKey: RawWindowCandidate] = [:]
+
         for candidate in valid {
             let trimmed = candidate.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let groupKey = WindowGroupKey(pid: candidate.pid, spaceID: candidate.spaceIDs.first ?? 0)
             if !trimmed.isEmpty {
-                keysWithTitledWindows.insert(WindowGroupKey(pid: candidate.pid, spaceID: candidate.spaceIDs.first ?? 0))
+                keysWithTitledWindows.insert(groupKey)
+            } else {
+                let area = candidate.bounds.width * candidate.bounds.height
+                if let existing = bestEmptyWindowByGroup[groupKey] {
+                    let existingArea = existing.bounds.width * existing.bounds.height
+                    if (candidate.hasAXStandardSubrole && !existing.hasAXStandardSubrole) || area > existingArea {
+                        bestEmptyWindowByGroup[groupKey] = candidate
+                    }
+                } else {
+                    bestEmptyWindowByGroup[groupKey] = candidate
+                }
             }
         }
 
-        var seenEmptyGroup: Set<WindowGroupKey> = []
         var items: [WindowItem] = []
         items.reserveCapacity(valid.count)
 
@@ -144,7 +189,7 @@ public enum WindowFilter {
                 if keysWithTitledWindows.contains(groupKey) {
                     continue
                 }
-                if !seenEmptyGroup.insert(groupKey).inserted {
+                if bestEmptyWindowByGroup[groupKey]?.id != candidate.id {
                     continue
                 }
             }

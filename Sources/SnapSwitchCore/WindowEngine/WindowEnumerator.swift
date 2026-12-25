@@ -117,7 +117,8 @@ public enum WindowEnumerator {
     public static func enumerate(
         config: SwitcherConfig,
         axMetadata: [WindowID: AXWindowMetadata] = [:],
-        excludedPID: pid_t = ProcessInfo.processInfo.processIdentifier
+        excludedPID: pid_t = ProcessInfo.processInfo.processIdentifier,
+        excludedWindowIDs: Set<WindowID> = []
     ) -> SnapshotResult {
         let start = ContinuousClock.now
         let displays = SkyLightBridge.managedDisplaySpaces()
@@ -162,8 +163,13 @@ public enum WindowEnumerator {
             let isOnScreen: Bool
             let isHidden: Bool
             let isMinimized: Bool
+            let isRegularApp: Bool
+            let hasAXStandardSubrole: Bool
+            let isOnActiveSpaceFallback: Bool
         }
 
+        let ownWindows: [NSWindow] = NSApp?.windows ?? []
+        var seenWindowIDs: Set<WindowID> = []
         var prelims: [Preliminary] = []
         prelims.reserveCapacity(32)
 
@@ -185,27 +191,45 @@ public enum WindowEnumerator {
                 bounds = CGRect(dictionaryRepresentation: boundsDict as CFDictionary) ?? .zero
             }
 
-            guard WindowFilter.isStructuralCandidate(
-                layer: layer,
-                alpha: alpha,
-                bounds: bounds,
-                ownerName: ownerName,
-                pid: pid,
-                excludedPID: excludedPID,
-                isRegularApp: isRegularApp
-            ) else {
-                continue
-            }
-
             let meta = axMetadata[wid]
             if let subrole = meta?.subrole,
                subrole != (kAXStandardWindowSubrole as String) && subrole != (kAXDialogSubrole as String) {
                 continue
             }
 
+            let ownWindow = (pid == excludedPID) ? ownWindows.first(where: { $0.windowNumber == Int(wid) }) : nil
+            if pid == excludedPID {
+                guard let ownWindow, ownWindow.isVisible || ownWindow.isMiniaturized else { continue }
+            }
+
             let cgTitle = (info[kCGWindowName as String] as? String) ?? ""
-            let effectiveTitle = cgTitle.isEmpty ? (meta?.title ?? "") : cgTitle
+            let axTitle = meta?.title ?? ""
+            let effectiveTitle: String
+            if !cgTitle.isEmpty {
+                effectiveTitle = cgTitle
+            } else if !axTitle.isEmpty {
+                effectiveTitle = axTitle
+            } else {
+                effectiveTitle = ownWindow?.title ?? ""
+            }
+
+            guard WindowFilter.isStructuralCandidate(
+                id: wid,
+                layer: layer,
+                alpha: alpha,
+                bounds: bounds,
+                ownerName: ownerName,
+                title: effectiveTitle,
+                pid: pid,
+                excludedPID: excludedPID,
+                excludedWindowIDs: excludedWindowIDs,
+                isRegularApp: isRegularApp
+            ) else {
+                continue
+            }
+
             let isOnScreen = (info[kCGWindowIsOnscreen as String] as? NSNumber)?.boolValue ?? false
+            seenWindowIDs.insert(wid)
 
             prelims.append(
                 Preliminary(
@@ -219,14 +243,68 @@ public enum WindowEnumerator {
                     bounds: bounds,
                     isOnScreen: isOnScreen,
                     isHidden: app?.isHidden ?? false,
-                    isMinimized: meta?.isMinimized ?? false
+                    isMinimized: ownWindow?.isMiniaturized ?? (meta?.isMinimized ?? false),
+                    isRegularApp: isRegularApp,
+                    hasAXStandardSubrole: meta?.subrole == (kAXStandardWindowSubrole as String),
+                    isOnActiveSpaceFallback: ownWindow?.isOnActiveSpace ?? false
+                )
+            )
+        }
+
+        // Fallback for own visible/minimized AppKit windows not yet reflected in CGWindowList.
+        let primaryScreenHeight = NSScreen.screens.first?.frame.height ?? 0
+        for ownWindow in ownWindows {
+            guard ownWindow.level == .normal,
+                  ownWindow.isVisible || ownWindow.isMiniaturized,
+                  let wid = Self.validWindowID(fromWindowNumber: ownWindow.windowNumber),
+                  !seenWindowIDs.contains(wid) else {
+                continue
+            }
+            let frame = ownWindow.frame
+            let quartzY = primaryScreenHeight > 0 ? (primaryScreenHeight - frame.maxY) : frame.minY
+            let bounds = CGRect(x: frame.minX, y: quartzY, width: frame.width, height: frame.height)
+            let ownerName = runningApp(for: excludedPID)?.localizedName ?? ProcessInfo.processInfo.processName
+            guard WindowFilter.isStructuralCandidate(
+                id: wid,
+                layer: 0,
+                alpha: Double(ownWindow.alphaValue),
+                bounds: bounds,
+                ownerName: ownerName,
+                title: ownWindow.title,
+                pid: excludedPID,
+                excludedPID: excludedPID,
+                excludedWindowIDs: excludedWindowIDs,
+                isRegularApp: runningApp(for: excludedPID)?.activationPolicy == .regular
+            ) else {
+                continue
+            }
+            prelims.append(
+                Preliminary(
+                    wid: wid,
+                    pid: excludedPID,
+                    ownerName: ownerName,
+                    bundleID: Bundle.main.bundleIdentifier,
+                    title: ownWindow.title,
+                    layer: 0,
+                    alpha: Double(ownWindow.alphaValue),
+                    bounds: bounds,
+                    isOnScreen: ownWindow.isVisible,
+                    isHidden: NSApp?.isHidden ?? false,
+                    isMinimized: ownWindow.isMiniaturized,
+                    isRegularApp: false,
+                    hasAXStandardSubrole: true,
+                    isOnActiveSpaceFallback: ownWindow.isOnActiveSpace
                 )
             )
         }
 
         let spaceMap = SkyLightBridge.spaceIDsByWindowID(prelims.map(\.wid))
         let candidates = prelims.map { p in
-            RawWindowCandidate(
+            var resolvedSpaceIDs = spaceMap[p.wid] ?? []
+            if resolvedSpaceIDs.isEmpty, p.isOnActiveSpaceFallback, let activeSpaceID {
+                resolvedSpaceIDs = [activeSpaceID]
+            }
+            return RawWindowCandidate(
                 id: p.wid,
                 pid: p.pid,
                 ownerName: p.ownerName,
@@ -236,10 +314,11 @@ public enum WindowEnumerator {
                 alpha: p.alpha,
                 bounds: p.bounds,
                 isOnScreen: p.isOnScreen,
-                isRegularApp: true,
+                isRegularApp: p.isRegularApp,
                 isHiddenApp: p.isHidden,
                 isMinimized: p.isMinimized,
-                spaceIDs: spaceMap[p.wid] ?? []
+                hasAXStandardSubrole: p.hasAXStandardSubrole,
+                spaceIDs: resolvedSpaceIDs
             )
         }
 
@@ -247,6 +326,7 @@ public enum WindowEnumerator {
             candidates: candidates,
             config: config,
             excludedPID: excludedPID,
+            excludedWindowIDs: excludedWindowIDs,
             activeSpaceID: activeSpaceID,
             activeDisplaySpaceIDs: activeDisplaySpaceIDs
         )
@@ -257,6 +337,11 @@ public enum WindowEnumerator {
             activeSpaceID: activeSpaceID,
             elapsedMilliseconds: elapsedMs(from: start)
         )
+    }
+
+    public static func validWindowID(fromWindowNumber windowNumber: Int) -> WindowID? {
+        guard windowNumber > 0 else { return nil }
+        return WindowID(exactly: windowNumber)
     }
 
     private static func elapsedMs(from start: ContinuousClock.Instant) -> Double {

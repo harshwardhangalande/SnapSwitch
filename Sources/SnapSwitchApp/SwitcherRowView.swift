@@ -22,6 +22,7 @@ final class SwitcherRowView: NSView {
     }
 
     init(
+        frame: NSRect,
         rowIndex: Int,
         item: WindowItem,
         icon: NSImage,
@@ -29,10 +30,10 @@ final class SwitcherRowView: NSView {
         showBadge: Bool
     ) {
         self.rowIndex = rowIndex
-        super.init(frame: .zero)
+        super.init(frame: frame)
         wantsLayer = true
-        layer?.cornerRadius = 9
-        layer?.borderWidth = 1
+        layer?.cornerRadius = 10
+        layer?.borderWidth = 2
 
         setupUI(item: item, icon: icon, badgeText: badgeText, showBadge: showBadge)
         updateSelectionAppearance()
@@ -105,6 +106,19 @@ final class SwitcherRowView: NSView {
         var trailingAnchorTarget: NSLayoutXAxisAnchor = trailingAnchor
         var trailingPadding: CGFloat = -12
 
+        if rowIndex >= 0 && rowIndex < 9 {
+            let numberBadge = Self.makeShortcutBadge(number: rowIndex + 1)
+            addSubview(numberBadge)
+            NSLayoutConstraint.activate([
+                numberBadge.trailingAnchor.constraint(equalTo: trailingAnchorTarget, constant: trailingPadding),
+                numberBadge.centerYAnchor.constraint(equalTo: centerYAnchor),
+                numberBadge.widthAnchor.constraint(equalToConstant: 18),
+                numberBadge.heightAnchor.constraint(equalToConstant: 18)
+            ])
+            trailingAnchorTarget = numberBadge.leadingAnchor
+            trailingPadding = -8
+        }
+
         if showBadge, let badgeText, !badgeText.isEmpty {
             badgeContainer.translatesAutoresizingMaskIntoConstraints = false
             badgeContainer.wantsLayer = true
@@ -136,8 +150,6 @@ final class SwitcherRowView: NSView {
         }
 
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 50),
-
             iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
             iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
             iconView.widthAnchor.constraint(equalToConstant: 30),
@@ -151,12 +163,35 @@ final class SwitcherRowView: NSView {
 
     private func updateSelectionAppearance() {
         if isSelected {
-            layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.28).cgColor
-            layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.75).cgColor
+            layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.24).cgColor
+            layer?.borderColor = NSColor.controlAccentColor.cgColor
         } else {
             layer?.backgroundColor = NSColor.clear.cgColor
             layer?.borderColor = NSColor.clear.cgColor
         }
+    }
+
+    static func makeShortcutBadge(number: Int) -> NSView {
+        let badge = NSView()
+        badge.translatesAutoresizingMaskIntoConstraints = false
+        badge.wantsLayer = true
+        badge.layer?.cornerRadius = 5
+        badge.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.62).cgColor
+        badge.layer?.borderWidth = 0.75
+        badge.layer?.borderColor = NSColor.white.withAlphaComponent(0.24).cgColor
+
+        let label = NSTextField(labelWithString: "\(number)")
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.font = .monospacedDigitSystemFont(ofSize: 10, weight: .semibold)
+        label.textColor = .white.withAlphaComponent(0.92)
+        label.alignment = .center
+        badge.addSubview(label)
+
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: badge.centerXAnchor),
+            label.centerYAnchor.constraint(equalTo: badge.centerYAnchor)
+        ])
+        return badge
     }
 }
 
@@ -168,9 +203,12 @@ final class SwitcherThumbnailCardView: NSView {
 
     private let iconView = NSImageView()
     private let titleLabel = NSTextField(labelWithString: "")
+    private let statusSymbolView = NSImageView()
+
+    private let previewBox = NSView()
     private let previewImageView = NSImageView()
-    private let placeholderLabel = NSTextField(labelWithString: "")
-    private let badgeLabel = NSTextField(labelWithString: "")
+    private let fallbackIconView = NSImageView()
+    private let fallbackCaptionLabel = NSTextField(labelWithString: "")
     private var trackingAreaRef: NSTrackingArea?
 
     var isSelected: Bool = false {
@@ -181,19 +219,27 @@ final class SwitcherThumbnailCardView: NSView {
     }
 
     init(
+        frame: NSRect,
         rowIndex: Int,
         item: WindowItem,
         icon: NSImage,
-        badgeText: String?,
-        showBadge: Bool
+        displays: [DisplaySpacesDescriptor],
+        showBadge: Bool,
+        screenRecordingGranted: Bool
     ) {
         self.rowIndex = rowIndex
-        super.init(frame: .zero)
+        super.init(frame: frame)
         wantsLayer = true
-        layer?.cornerRadius = 10
-        layer?.borderWidth = 1.5
+        layer?.cornerRadius = 12
+        layer?.borderWidth = 3.0
 
-        setupUI(item: item, icon: icon, badgeText: badgeText, showBadge: showBadge)
+        setupUI(
+            item: item,
+            icon: icon,
+            displays: displays,
+            showBadge: showBadge,
+            screenRecordingGranted: screenRecordingGranted
+        )
         updateSelectionAppearance()
     }
 
@@ -205,7 +251,9 @@ final class SwitcherThumbnailCardView: NSView {
     func setPreviewImage(_ cgImage: CGImage) {
         let size = NSSize(width: cgImage.width, height: cgImage.height)
         previewImageView.image = NSImage(cgImage: cgImage, size: size)
-        placeholderLabel.isHidden = true
+        previewImageView.isHidden = false
+        fallbackIconView.isHidden = true
+        fallbackCaptionLabel.isHidden = true
     }
 
     override func updateTrackingAreas() {
@@ -234,90 +282,148 @@ final class SwitcherThumbnailCardView: NSView {
     private func setupUI(
         item: WindowItem,
         icon: NSImage,
-        badgeText: String?,
-        showBadge: Bool
+        displays: [DisplaySpacesDescriptor],
+        showBadge: Bool,
+        screenRecordingGranted: Bool
     ) {
+        let pad = SwitcherLayoutCalculator.cardInnerPadding
+
         iconView.translatesAutoresizingMaskIntoConstraints = false
         iconView.image = icon
         iconView.imageScaling = .scaleProportionallyUpOrDown
 
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         titleLabel.stringValue = item.displayTitle
-        titleLabel.font = .systemFont(ofSize: 12, weight: .semibold)
-        titleLabel.textColor = .labelColor
+        titleLabel.font = .systemFont(ofSize: 12.5, weight: .medium)
+        titleLabel.textColor = .white.withAlphaComponent(0.95)
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.maximumNumberOfLines = 1
 
-        let previewBox = NSView()
         previewBox.translatesAutoresizingMaskIntoConstraints = false
         previewBox.wantsLayer = true
         previewBox.layer?.cornerRadius = 6
-        previewBox.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.18).cgColor
+        previewBox.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.24).cgColor
         previewBox.layer?.masksToBounds = true
 
         previewImageView.translatesAutoresizingMaskIntoConstraints = false
         previewImageView.imageScaling = .scaleProportionallyUpOrDown
+        previewImageView.isHidden = true
 
-        placeholderLabel.translatesAutoresizingMaskIntoConstraints = false
-        placeholderLabel.stringValue = item.appName
-        placeholderLabel.font = .systemFont(ofSize: 11, weight: .medium)
-        placeholderLabel.textColor = .tertiaryLabelColor
-        placeholderLabel.alignment = .center
+        fallbackIconView.translatesAutoresizingMaskIntoConstraints = false
+        fallbackIconView.image = icon
+        fallbackIconView.imageScaling = .scaleProportionallyUpOrDown
+
+        fallbackCaptionLabel.translatesAutoresizingMaskIntoConstraints = false
+        if !screenRecordingGranted {
+            fallbackCaptionLabel.stringValue = "Needs Screen Recording"
+        } else if item.isMinimized {
+            fallbackCaptionLabel.stringValue = "Minimized"
+        } else if item.isHidden {
+            fallbackCaptionLabel.stringValue = "Hidden"
+        } else {
+            fallbackCaptionLabel.stringValue = item.appName
+        }
+        fallbackCaptionLabel.font = .systemFont(ofSize: 10, weight: .medium)
+        fallbackCaptionLabel.textColor = .secondaryLabelColor
+        fallbackCaptionLabel.alignment = .center
+        fallbackCaptionLabel.lineBreakMode = .byTruncatingTail
 
         previewBox.addSubview(previewImageView)
-        previewBox.addSubview(placeholderLabel)
+        previewBox.addSubview(fallbackIconView)
+        previewBox.addSubview(fallbackCaptionLabel)
+
+        if rowIndex >= 0 && rowIndex < 9 {
+            let numberBadge = SwitcherRowView.makeShortcutBadge(number: rowIndex + 1)
+            previewBox.addSubview(numberBadge)
+            NSLayoutConstraint.activate([
+                numberBadge.leadingAnchor.constraint(equalTo: previewBox.leadingAnchor, constant: 5),
+                numberBadge.bottomAnchor.constraint(equalTo: previewBox.bottomAnchor, constant: -5),
+                numberBadge.widthAnchor.constraint(equalToConstant: 18),
+                numberBadge.heightAnchor.constraint(equalToConstant: 18)
+            ])
+        }
 
         addSubview(iconView)
         addSubview(titleLabel)
         addSubview(previewBox)
 
-        if showBadge, let badgeText, !badgeText.isEmpty {
-            badgeLabel.translatesAutoresizingMaskIntoConstraints = false
-            badgeLabel.stringValue = badgeText
-            badgeLabel.font = .systemFont(ofSize: 10, weight: .medium)
-            badgeLabel.textColor = .secondaryLabelColor
-            addSubview(badgeLabel)
+        var titleTrailingAnchor: NSLayoutXAxisAnchor = trailingAnchor
+        var titleTrailingOffset: CGFloat = -pad
 
-            NSLayoutConstraint.activate([
-                badgeLabel.centerXAnchor.constraint(equalTo: centerXAnchor),
-                badgeLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6)
-            ])
+        if showBadge, let symbolName = statusSymbolName(for: item, displays: displays) {
+            statusSymbolView.translatesAutoresizingMaskIntoConstraints = false
+            if let symbol = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil) {
+                symbol.isTemplate = true
+                statusSymbolView.image = symbol
+                statusSymbolView.contentTintColor = .white.withAlphaComponent(0.75)
+                addSubview(statusSymbolView)
+
+                NSLayoutConstraint.activate([
+                    statusSymbolView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -pad),
+                    statusSymbolView.centerYAnchor.constraint(equalTo: iconView.centerYAnchor),
+                    statusSymbolView.widthAnchor.constraint(equalToConstant: 14),
+                    statusSymbolView.heightAnchor.constraint(equalToConstant: 14)
+                ])
+
+                titleTrailingAnchor = statusSymbolView.leadingAnchor
+                titleTrailingOffset = -5
+            }
         }
 
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: 210),
-            heightAnchor.constraint(equalToConstant: 162),
-
-            iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            iconView.topAnchor.constraint(equalTo: topAnchor, constant: 9),
-            iconView.widthAnchor.constraint(equalToConstant: 18),
-            iconView.heightAnchor.constraint(equalToConstant: 18),
+            iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: pad),
+            iconView.topAnchor.constraint(equalTo: topAnchor, constant: pad + 2),
+            iconView.widthAnchor.constraint(equalToConstant: 22),
+            iconView.heightAnchor.constraint(equalToConstant: 22),
 
             titleLabel.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 6),
-            titleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: titleTrailingAnchor, constant: titleTrailingOffset),
             titleLabel.centerYAnchor.constraint(equalTo: iconView.centerYAnchor),
 
-            previewBox.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            previewBox.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            previewBox.leadingAnchor.constraint(equalTo: leadingAnchor, constant: pad),
+            previewBox.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -pad),
             previewBox.topAnchor.constraint(equalTo: iconView.bottomAnchor, constant: 8),
-            previewBox.bottomAnchor.constraint(equalTo: bottomAnchor, constant: showBadge ? -24 : -10),
+            previewBox.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -pad),
 
             previewImageView.leadingAnchor.constraint(equalTo: previewBox.leadingAnchor),
             previewImageView.trailingAnchor.constraint(equalTo: previewBox.trailingAnchor),
             previewImageView.topAnchor.constraint(equalTo: previewBox.topAnchor),
             previewImageView.bottomAnchor.constraint(equalTo: previewBox.bottomAnchor),
 
-            placeholderLabel.centerXAnchor.constraint(equalTo: previewBox.centerXAnchor),
-            placeholderLabel.centerYAnchor.constraint(equalTo: previewBox.centerYAnchor)
+            fallbackIconView.centerXAnchor.constraint(equalTo: previewBox.centerXAnchor),
+            fallbackIconView.centerYAnchor.constraint(equalTo: previewBox.centerYAnchor, constant: -8),
+            fallbackIconView.widthAnchor.constraint(equalToConstant: 38),
+            fallbackIconView.heightAnchor.constraint(equalToConstant: 38),
+
+            fallbackCaptionLabel.leadingAnchor.constraint(equalTo: previewBox.leadingAnchor, constant: 6),
+            fallbackCaptionLabel.trailingAnchor.constraint(equalTo: previewBox.trailingAnchor, constant: -6),
+            fallbackCaptionLabel.topAnchor.constraint(equalTo: fallbackIconView.bottomAnchor, constant: 4)
         ])
+    }
+
+    private func statusSymbolName(for item: WindowItem, displays: [DisplaySpacesDescriptor]) -> String? {
+        if item.isMinimized {
+            return "minus.circle"
+        }
+        if item.isHidden {
+            return "eye.slash.circle"
+        }
+        if let spaceID = item.primarySpaceID {
+            for display in displays {
+                if let match = display.spaces.first(where: { $0.id == spaceID }), match.kind == .fullScreen {
+                    return "plus.circle"
+                }
+            }
+        }
+        return nil
     }
 
     private func updateSelectionAppearance() {
         if isSelected {
-            layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.24).cgColor
-            layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.85).cgColor
+            layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
+            layer?.borderColor = NSColor.controlAccentColor.cgColor
         } else {
-            layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.04).cgColor
+            layer?.backgroundColor = NSColor.clear.cgColor
             layer?.borderColor = NSColor.clear.cgColor
         }
     }

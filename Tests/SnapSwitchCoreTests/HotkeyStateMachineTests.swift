@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 @testable import SnapSwitchCore
 
@@ -43,17 +44,58 @@ struct HotkeyStateMachineTests {
         #expect(!sm.isSessionActive)
     }
 
-    @Test("Selection wraps around forward and backward")
-    func selectionWraps() {
+    @Test("2D arrow navigation uses directional frames across rows")
+    func selectionNavigates2D() {
+        let frames = [
+            CGRect(x: 0, y: 0, width: 180, height: 150),
+            CGRect(x: 190, y: 0, width: 180, height: 150),
+            CGRect(x: 380, y: 0, width: 180, height: 150),
+            CGRect(x: 95, y: 162, width: 180, height: 150),
+            CGRect(x: 285, y: 162, width: 180, height: 150)
+        ]
+
         var sm = HotkeyStateMachine(apparitionDelayMs: 0)
-        _ = sm.handle(.prevPressed(windowCount: 3))
-        #expect(sm.selectedIndex == 2)
+        sm.displayMode = .thumbnails
+        sm.navigationFrames = frames
 
-        let forwardWrap = sm.handle(.nextPressed(windowCount: 3))
-        #expect(forwardWrap == [.updateSelection(selectedIndex: 0)])
+        _ = sm.handle(.nextPressed(windowCount: 5)) // starts at 1
+        #expect(sm.selectedIndex == 1)
 
-        let arrowBack = sm.handle(.moveSelection(delta: -1))
-        #expect(arrowBack == [.updateSelection(selectedIndex: 2)])
+        let right = sm.handle(.navigate(.right))
+        #expect(right == [.updateSelection(selectedIndex: 2)])
+
+        let down = sm.handle(.navigate(.down))
+        #expect(down == [.updateSelection(selectedIndex: 4)])
+
+        let left = sm.handle(.navigate(.left))
+        #expect(left == [.updateSelection(selectedIndex: 3)])
+
+        let up = sm.handle(.navigate(.up))
+        #expect(up == [.updateSelection(selectedIndex: 0)] || up == [.updateSelection(selectedIndex: 1)])
+    }
+
+    @Test("Arrow key during pending quick-tap window cancels timer, shows overlay, and moves selection")
+    func arrowDuringPendingShowRevealsAndNavigates() {
+        var sm = HotkeyStateMachine(apparitionDelayMs: 120)
+        let start = sm.handle(.nextPressed(windowCount: 3))
+        #expect(start == [.startApparitionTimer(delayMs: 120)])
+
+        let nav = sm.handle(.navigate(.right))
+        #expect(nav == [.cancelApparitionTimer, .showSwitcher(selectedIndex: 2)])
+        #expect(sm.isVisible)
+    }
+
+    @Test("Shift+Tab moves selector backward and wraps to the last item")
+    func shiftTabMovesBackward() {
+        var sm = HotkeyStateMachine(apparitionDelayMs: 0)
+        _ = sm.handle(.nextPressed(windowCount: 4)) // index 1
+        #expect(sm.selectedIndex == 1)
+
+        let backToZero = sm.handle(.prevPressed(windowCount: 4))
+        #expect(backToZero == [.updateSelection(selectedIndex: 0)])
+
+        let wrapToEnd = sm.handle(.prevPressed(windowCount: 4))
+        #expect(wrapToEnd == [.updateSelection(selectedIndex: 3)])
     }
 
     @Test("Single window selects index 0 cleanly")
@@ -67,9 +109,39 @@ struct HotkeyStateMachineTests {
     func returnKeyCommitsImmediately() {
         var sm = HotkeyStateMachine(apparitionDelayMs: 0)
         _ = sm.handle(.nextPressed(windowCount: 3))
-        _ = sm.handle(.moveSelection(delta: 1))
+        _ = sm.handle(.navigate(.right))
         let commit = sm.handle(.commitCurrentPressed)
         #expect(commit == [.hideAndCommit(selectedIndex: 2)])
         #expect(!sm.isSessionActive)
+    }
+
+    @Test("Syncing window count updates pending and visible bounds safely")
+    func syncWindowCountDuringPendingAndVisible() {
+        var sm = HotkeyStateMachine(apparitionDelayMs: 120)
+        _ = sm.handle(.nextPressed(windowCount: 4))
+        sm.syncWindowCount(6)
+        #expect(sm.selectedIndex == 1)
+
+        let shown = sm.handle(.apparitionTimerFired)
+        #expect(shown == [.showSwitcher(selectedIndex: 1)])
+        sm.syncWindowCount(1)
+        #expect(sm.selectedIndex == 0)
+    }
+
+    @Test("Jump to number commits in-bounds cards and ignores out-of-bounds keys")
+    func jumpToIndexCommitsInBoundsOnly() {
+        var sm = HotkeyStateMachine(apparitionDelayMs: 120)
+        _ = sm.handle(.nextPressed(windowCount: 4))
+
+        #expect(sm.handle(.jumpToIndex(8)) == [])
+        #expect(sm.isSessionActive)
+
+        #expect(sm.handle(.jumpToIndex(2)) == [.cancelApparitionTimer, .hideAndCommit(selectedIndex: 2)])
+        #expect(!sm.isSessionActive)
+
+        var visibleSM = HotkeyStateMachine(apparitionDelayMs: 0)
+        _ = visibleSM.handle(.nextPressed(windowCount: 5))
+        #expect(visibleSM.handle(.jumpToIndex(4)) == [.hideAndCommit(selectedIndex: 4)])
+        #expect(!visibleSM.isSessionActive)
     }
 }

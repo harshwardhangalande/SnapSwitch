@@ -16,13 +16,33 @@ struct PreferencesStoreTests {
         #expect(store.load() == .default)
 
         var custom = SwitcherConfig.default
+        custom.overrideCommandTab = false
         custom.apparitionDelayMs = 80
-        custom.displayMode = .thumbnails
+        custom.displayMode = .iconsAndTitles
         custom.spaceScope = .currentSpace
         custom.spaceBackendMode = .standardFallback
         try store.save(custom)
 
         #expect(store.load() == custom)
+
+        // Legacy config JSON without `overrideCommandTab` enables Cmd+Tab override by default.
+        let legacyJSON = """
+        {
+          "hotkey": {
+            "displayLabel": "⌥Tab",
+            "keyCode": 48,
+            "modifierFlagsRawValue": 524288
+          },
+          "apparitionDelayMs": 120,
+          "displayMode": "thumbnails"
+        }
+        """
+        try Data(legacyJSON.utf8).write(to: configURL)
+        let migrated = store.load()
+        #expect(migrated.hotkey == .optionTab)
+        #expect(migrated.overrideCommandTab == true)
+        #expect(migrated.activeHotkeys == [.optionTab, .commandTab])
+        #expect(migrated.hotkeySummaryLabel == "⌥Tab + ⌘Tab")
 
         try Data("not valid json".utf8).write(to: configURL)
         #expect(store.load() == .default)

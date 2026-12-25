@@ -4,37 +4,208 @@ import CoreGraphics
 import Foundation
 import os
 
+public enum SwitcherQuickAction: Sendable, Equatable {
+    case closeWindow
+    case quitApp
+    case toggleHideApp
+    case toggleMinimizeWindow
+    case togglePeek
+    case jumpToIndex(Int)
+}
+
 public enum HotkeyTapAction: Sendable, Equatable {
     case next
     case previous
-    case moveSelection(delta: Int)
+    case navigate(NavigationDirection)
+    case quickAction(SwitcherQuickAction)
     case commitCurrent
     case cancel
     case modifierReleased
 }
 
-public final class HotkeyEngine: @unchecked Sendable {
-    private struct TapState: Sendable {
-        var binding: HotkeyBinding
-        var sessionActive: Bool
+public struct HotkeyEventRouter: Sendable, Equatable {
+    private static let relevantModifierMask: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl]
+
+    public var bindings: [HotkeyBinding]
+    private(set) public var activeModifierFlagsRawValue: UInt64?
+    private var previousShiftDown = false
+    private var suppressedKeyCodes: Set<UInt16> = []
+
+    public var isSessionActive: Bool {
+        activeModifierFlagsRawValue != nil
     }
 
+    public init(bindings: [HotkeyBinding] = [.optionTab]) {
+        self.bindings = bindings.isEmpty ? [.optionTab] : bindings
+    }
+
+    public mutating func updateBindings(_ updated: [HotkeyBinding]) {
+        bindings = updated.isEmpty ? [.optionTab] : updated
+    }
+
+    public mutating func setSessionActive(_ active: Bool) {
+        if active {
+            if activeModifierFlagsRawValue == nil {
+                activeModifierFlagsRawValue = bindings.first?.modifierFlagsRawValue
+                previousShiftDown = false
+            }
+        } else {
+            activeModifierFlagsRawValue = nil
+            previousShiftDown = false
+        }
+    }
+
+    public mutating func handleFlagsChanged(flags: CGEventFlags) -> HotkeyTapAction? {
+        guard let activeRaw = activeModifierFlagsRawValue else {
+            previousShiftDown = false
+            return nil
+        }
+        let requiredFlags = CGEventFlags(rawValue: activeRaw)
+        let currentModifiers = flags.intersection(Self.relevantModifierMask)
+        guard currentModifiers.contains(requiredFlags) else {
+            activeModifierFlagsRawValue = nil
+            previousShiftDown = false
+            return .modifierReleased
+        }
+
+        let shiftDown = flags.contains(.maskShift)
+        let shiftJustPressed = shiftDown && !previousShiftDown
+        previousShiftDown = shiftDown
+        return shiftJustPressed ? .previous : nil
+    }
+
+    public mutating func handleKeyDown(keyCode: UInt16, flags: CGEventFlags) -> (consume: Bool, action: HotkeyTapAction?) {
+        let currentModifiers = flags.intersection(Self.relevantModifierMask)
+
+        if let activeRaw = activeModifierFlagsRawValue {
+            let requiredFlags = CGEventFlags(rawValue: activeRaw)
+            if !currentModifiers.contains(requiredFlags) {
+                // Recover gracefully if a modifier-release flagsChanged event was dropped by the OS.
+                activeModifierFlagsRawValue = nil
+                previousShiftDown = false
+            } else {
+                if bindings.contains(where: { $0.keyCode == keyCode }) {
+                    suppressedKeyCodes.insert(keyCode)
+                    return (true, .next)
+                }
+
+                switch keyCode {
+                case 53: // kVK_Escape
+                    activeModifierFlagsRawValue = nil
+                    previousShiftDown = false
+                    suppressedKeyCodes.insert(keyCode)
+                    return (true, .cancel)
+                case 36, 76: // kVK_Return, kVK_ANSI_KeypadEnter
+                    activeModifierFlagsRawValue = nil
+                    previousShiftDown = false
+                    suppressedKeyCodes.insert(keyCode)
+                    return (true, .commitCurrent)
+                case 123: // Left
+                    suppressedKeyCodes.insert(keyCode)
+                    return (true, .navigate(.left))
+                case 124: // Right
+                    suppressedKeyCodes.insert(keyCode)
+                    return (true, .navigate(.right))
+                case 125: // Down
+                    suppressedKeyCodes.insert(keyCode)
+                    return (true, .navigate(.down))
+                case 126: // Up
+                    suppressedKeyCodes.insert(keyCode)
+                    return (true, .navigate(.up))
+                case 13: // kVK_ANSI_W
+                    suppressedKeyCodes.insert(keyCode)
+                    return (true, .quickAction(.closeWindow))
+                case 12: // kVK_ANSI_Q
+                    suppressedKeyCodes.insert(keyCode)
+                    return (true, .quickAction(.quitApp))
+                case 4: // kVK_ANSI_H
+                    suppressedKeyCodes.insert(keyCode)
+                    return (true, .quickAction(.toggleHideApp))
+                case 46: // kVK_ANSI_M
+                    suppressedKeyCodes.insert(keyCode)
+                    return (true, .quickAction(.toggleMinimizeWindow))
+                case 14, 50, 49: // kVK_ANSI_E, kVK_ANSI_Grave (`), kVK_Space
+                    suppressedKeyCodes.insert(keyCode)
+                    return (true, .quickAction(.togglePeek))
+                case 18: // kVK_ANSI_1
+                    suppressedKeyCodes.insert(keyCode)
+                    return (true, .quickAction(.jumpToIndex(0)))
+                case 19: // kVK_ANSI_2
+                    suppressedKeyCodes.insert(keyCode)
+                    return (true, .quickAction(.jumpToIndex(1)))
+                case 20: // kVK_ANSI_3
+                    suppressedKeyCodes.insert(keyCode)
+                    return (true, .quickAction(.jumpToIndex(2)))
+                case 21: // kVK_ANSI_4
+                    suppressedKeyCodes.insert(keyCode)
+                    return (true, .quickAction(.jumpToIndex(3)))
+                case 23: // kVK_ANSI_5
+                    suppressedKeyCodes.insert(keyCode)
+                    return (true, .quickAction(.jumpToIndex(4)))
+                case 22: // kVK_ANSI_6
+                    suppressedKeyCodes.insert(keyCode)
+                    return (true, .quickAction(.jumpToIndex(5)))
+                case 26: // kVK_ANSI_7
+                    suppressedKeyCodes.insert(keyCode)
+                    return (true, .quickAction(.jumpToIndex(6)))
+                case 28: // kVK_ANSI_8
+                    suppressedKeyCodes.insert(keyCode)
+                    return (true, .quickAction(.jumpToIndex(7)))
+                case 25: // kVK_ANSI_9
+                    suppressedKeyCodes.insert(keyCode)
+                    return (true, .quickAction(.jumpToIndex(8)))
+                default:
+                    return (false, nil)
+                }
+            }
+        }
+
+        if let matched = bindings.first(where: {
+            $0.keyCode == keyCode && CGEventFlags(rawValue: $0.modifierFlagsRawValue) == currentModifiers
+        }) {
+            activeModifierFlagsRawValue = matched.modifierFlagsRawValue
+            previousShiftDown = flags.contains(.maskShift)
+            suppressedKeyCodes.insert(keyCode)
+            return (true, .next)
+        }
+
+        return (false, nil)
+    }
+
+    public mutating func handleKeyUp(keyCode: UInt16) -> Bool {
+        suppressedKeyCodes.remove(keyCode) != nil
+    }
+}
+
+public final class HotkeyEngine: @unchecked Sendable {
     private struct TapRuntime: @unchecked Sendable {
         var eventTap: CFMachPort?
         var runLoopSource: CFRunLoopSource?
         var tapRunLoop: CFRunLoop?
+        var tapLocationLabel: String = "inactive"
     }
 
-    private let stateLock: OSAllocatedUnfairLock<TapState>
+    private let routerLock: OSAllocatedUnfairLock<HotkeyEventRouter>
     private let runtimeLock = OSAllocatedUnfairLock(initialState: TapRuntime())
     private let onAction: @Sendable (HotkeyTapAction) -> Void
 
+    public var activeTapLocationLabel: String {
+        runtimeLock.withLock { $0.tapLocationLabel }
+    }
+
     public init(
-        binding: HotkeyBinding = .optionTab,
+        bindings: [HotkeyBinding] = [.optionTab, .commandTab],
         onAction: @escaping @Sendable (HotkeyTapAction) -> Void
     ) {
-        self.stateLock = OSAllocatedUnfairLock(initialState: TapState(binding: binding, sessionActive: false))
+        self.routerLock = OSAllocatedUnfairLock(initialState: HotkeyEventRouter(bindings: bindings))
         self.onAction = onAction
+    }
+
+    public convenience init(
+        binding: HotkeyBinding,
+        onAction: @escaping @Sendable (HotkeyTapAction) -> Void
+    ) {
+        self.init(bindings: [binding], onAction: onAction)
     }
 
     deinit {
@@ -42,11 +213,15 @@ public final class HotkeyEngine: @unchecked Sendable {
     }
 
     public func updateBinding(_ binding: HotkeyBinding) {
-        stateLock.withLock { $0.binding = binding }
+        updateBindings([binding])
+    }
+
+    public func updateBindings(_ bindings: [HotkeyBinding]) {
+        routerLock.withLock { $0.updateBindings(bindings) }
     }
 
     public func setSessionActive(_ active: Bool) {
-        stateLock.withLock { $0.sessionActive = active }
+        routerLock.withLock { $0.setSessionActive(active) }
     }
 
     @discardableResult
@@ -71,21 +246,41 @@ public final class HotkeyEngine: @unchecked Sendable {
 
             let mask: CGEventMask =
                 (1 << CGEventType.keyDown.rawValue) |
+                (1 << CGEventType.keyUp.rawValue) |
                 (1 << CGEventType.flagsChanged.rawValue)
 
-            guard let tap = CGEvent.tapCreate(
+            // Prefer HID tap so Cmd+Tab is intercepted before WindowServer/Dock symbolic hotkeys.
+            var resolvedTap: CFMachPort?
+            var resolvedLabel = "inactive"
+            if let hidTap = CGEvent.tapCreate(
+                tap: .cghidEventTap,
+                place: .headInsertEventTap,
+                options: .defaultTap,
+                eventsOfInterest: mask,
+                callback: Self.tapCallback,
+                userInfo: userInfo
+            ) {
+                resolvedTap = hidTap
+                resolvedLabel = "hid"
+            } else if let sessionTap = CGEvent.tapCreate(
                 tap: .cgSessionEventTap,
                 place: .headInsertEventTap,
                 options: .defaultTap,
                 eventsOfInterest: mask,
                 callback: Self.tapCallback,
                 userInfo: userInfo
-            ),
-            let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) else {
+            ) {
+                resolvedTap = sessionTap
+                resolvedLabel = "session"
+            }
+
+            guard let tap = resolvedTap,
+                  let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) else {
                 ready.signal()
                 return
             }
 
+            let finalLabel = resolvedLabel
             let rl = CFRunLoopGetCurrent()
             CFRunLoopAddSource(rl, source, .commonModes)
             CGEvent.tapEnable(tap: tap, enable: true)
@@ -94,6 +289,7 @@ public final class HotkeyEngine: @unchecked Sendable {
                 $0.eventTap = tap
                 $0.runLoopSource = source
                 $0.tapRunLoop = rl
+                $0.tapLocationLabel = finalLabel
             }
             startedLock.withLock { $0 = true }
             ready.signal()
@@ -141,57 +337,33 @@ public final class HotkeyEngine: @unchecked Sendable {
             return Unmanaged.passUnretained(event)
         }
 
-        let snapshot = stateLock.withLock { $0 }
-        let binding = snapshot.binding
-        let requiredFlags = CGEventFlags(rawValue: binding.modifierFlagsRawValue)
-        let relevantMask: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl]
-        let currentModifiers = event.flags.intersection(relevantMask)
-
         if type == .flagsChanged {
-            if snapshot.sessionActive && !currentModifiers.contains(requiredFlags) {
-                stateLock.withLock { $0.sessionActive = false }
-                onAction(.modifierReleased)
+            let flags = event.flags
+            let action = routerLock.withLock { $0.handleFlagsChanged(flags: flags) }
+            if let action {
+                onAction(action)
             }
             return Unmanaged.passUnretained(event)
+        }
+
+        guard let keyCode = UInt16(exactly: event.getIntegerValueField(.keyboardEventKeycode)) else {
+            return Unmanaged.passUnretained(event)
+        }
+
+        if type == .keyUp {
+            let consume = routerLock.withLock { $0.handleKeyUp(keyCode: keyCode) }
+            return consume ? nil : Unmanaged.passUnretained(event)
         }
 
         guard type == .keyDown else {
             return Unmanaged.passUnretained(event)
         }
 
-        let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
-
-        if keyCode == binding.keyCode && currentModifiers == requiredFlags {
-            stateLock.withLock { $0.sessionActive = true }
-            if event.flags.contains(.maskShift) {
-                onAction(.previous)
-            } else {
-                onAction(.next)
-            }
-            return nil
+        let flags = event.flags
+        let decision = routerLock.withLock { $0.handleKeyDown(keyCode: keyCode, flags: flags) }
+        if let action = decision.action {
+            onAction(action)
         }
-
-        if snapshot.sessionActive {
-            switch keyCode {
-            case 53: // kVK_Escape
-                stateLock.withLock { $0.sessionActive = false }
-                onAction(.cancel)
-                return nil
-            case 36, 76: // kVK_Return, kVK_ANSI_KeypadEnter
-                stateLock.withLock { $0.sessionActive = false }
-                onAction(.commitCurrent)
-                return nil
-            case 123, 126: // Left, Up
-                onAction(.moveSelection(delta: -1))
-                return nil
-            case 124, 125: // Right, Down
-                onAction(.moveSelection(delta: 1))
-                return nil
-            default:
-                break
-            }
-        }
-
-        return Unmanaged.passUnretained(event)
+        return decision.consume ? nil : Unmanaged.passUnretained(event)
     }
 }

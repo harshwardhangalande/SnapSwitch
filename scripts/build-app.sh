@@ -7,7 +7,31 @@ APP_DIR="$ROOT_DIR/dist/SnapSwitch.app"
 CONTENTS_DIR="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
-SIGN_IDENTITY="${SNAPSWITCH_SIGN_IDENTITY:--}"
+
+resolve_sign_identity() {
+  if [[ -n "${SNAPSWITCH_SIGN_IDENTITY:-}" ]]; then
+    printf '%s\n' "$SNAPSWITCH_SIGN_IDENTITY"
+    return
+  fi
+
+  local dev_cert
+  dev_cert="$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(SnapSwitch Dev\)".*/\1/p' | head -n 1 || true)"
+  if [[ -n "$dev_cert" ]]; then
+    printf '%s\n' "$dev_cert"
+    return
+  fi
+
+  local first_valid
+  first_valid="$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(.*\)".*/\1/p' | head -n 1 || true)"
+  if [[ -n "$first_valid" ]]; then
+    printf '%s\n' "$first_valid"
+    return
+  fi
+
+  printf '%s\n' "-"
+}
+
+SIGN_IDENTITY="$(resolve_sign_identity)"
 
 cd "$ROOT_DIR"
 
@@ -39,7 +63,15 @@ chmod +x "$MACOS_DIR/SnapSwitch"
 cp "$ROOT_DIR/Packaging/Info.plist" "$CONTENTS_DIR/Info.plist"
 
 echo "Signing $APP_DIR with identity: $SIGN_IDENTITY"
-codesign --force --deep --sign "$SIGN_IDENTITY" --entitlements "$ROOT_DIR/Packaging/SnapSwitch.entitlements" "$APP_DIR"
+if [[ "$SIGN_IDENTITY" == "-" ]]; then
+  echo "Note: Ad-hoc signing changes the app hash on every rebuild. Run ./scripts/setup-dev-cert.sh once so macOS remembers Accessibility & Screen Recording." >&2
+fi
+
+codesign --force --deep --identifier com.snapswitch.app --sign "$SIGN_IDENTITY" --entitlements "$ROOT_DIR/Packaging/SnapSwitch.entitlements" "$APP_DIR"
 codesign --verify --deep --strict "$APP_DIR"
+
+if pgrep -x SnapSwitch >/dev/null 2>&1; then
+  echo "Note: SnapSwitch is currently running. Quit or kill it before relaunching $APP_DIR (e.g. pkill -x SnapSwitch && open \"$APP_DIR\")."
+fi
 
 echo "Built and verified: $APP_DIR"

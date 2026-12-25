@@ -1,23 +1,46 @@
 import AppKit
 import SnapSwitchCore
 
+private final class FlippedDocumentView: NSView {
+    override var isFlipped: Bool { true }
+}
+
 @MainActor
 final class SwitcherPanelController {
     private let panel: NSPanel
     private let effectView = NSVisualEffectView()
     private let scrollView = NSScrollView()
-    private let contentStack = NSStackView()
+    private let documentView = FlippedDocumentView()
+    private let footerLabel = NSTextField(labelWithString: "")
 
     private weak var controller: SnapSwitchController?
     private var rowViews: [SwitcherRowView] = []
     private var cardViews: [SwitcherThumbnailCardView] = []
     private var iconCache: [String: NSImage] = [:]
+    private var lastDisplayedThumbnails: [WindowID: CGImage] = [:]
     private var thumbnailLoadTask: Task<Void, Never>?
+    private var screenRecordingNeedsRelaunch = false
+
+    func updateScreenRecordingRelaunchState(_ needsRelaunch: Bool) {
+        screenRecordingNeedsRelaunch = needsRelaunch
+    }
+
+    var panelWindowID: WindowID? {
+        WindowEnumerator.validWindowID(fromWindowNumber: panel.windowNumber)
+    }
+
+    var windowNumber: Int {
+        panel.windowNumber
+    }
+
+    func cachedDisplayedThumbnail(for windowID: WindowID) -> CGImage? {
+        lastDisplayedThumbnails[windowID]
+    }
 
     init(controller: SnapSwitchController) {
         self.controller = controller
         self.panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 560, height: 120),
+            contentRect: NSRect(x: 0, y: 0, width: 640, height: 190),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -29,15 +52,24 @@ final class SwitcherPanelController {
         windows: [WindowItem],
         displays: [DisplaySpacesDescriptor],
         selectedIndex: Int,
-        config: SwitcherConfig
+        config: SwitcherConfig,
+        geometry: SwitcherPanelGeometry,
+        screenRecordingGranted: Bool
     ) {
         thumbnailLoadTask?.cancel()
-        rebuildContents(windows: windows, displays: displays, selectedIndex: selectedIndex, config: config)
+        rebuildContents(
+            windows: windows,
+            displays: displays,
+            selectedIndex: selectedIndex,
+            config: config,
+            geometry: geometry,
+            screenRecordingGranted: screenRecordingGranted
+        )
         positionPanel(screenTarget: config.screenTarget)
         panel.orderFrontRegardless()
         scrollSelectionIntoView(index: selectedIndex)
 
-        if config.displayMode == .thumbnails {
+        if config.displayMode == .thumbnails && screenRecordingGranted && !screenRecordingNeedsRelaunch && !windows.isEmpty {
             loadThumbnailsAsync(windows: windows)
         }
     }
@@ -70,185 +102,167 @@ final class SwitcherPanelController {
         panel.hasShadow = true
         panel.hidesOnDeactivate = false
 
+        effectView.translatesAutoresizingMaskIntoConstraints = true
+        effectView.autoresizingMask = [.width, .height]
         effectView.material = .hudWindow
         effectView.blendingMode = .behindWindow
         effectView.state = .active
         effectView.wantsLayer = true
-        effectView.layer?.cornerRadius = 14
+        effectView.layer?.cornerRadius = 22
         effectView.layer?.borderWidth = 1
-        effectView.layer?.borderColor = NSColor.white.withAlphaComponent(0.14).cgColor
+        effectView.layer?.borderColor = NSColor.white.withAlphaComponent(0.18).cgColor
         effectView.layer?.masksToBounds = true
 
-        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.translatesAutoresizingMaskIntoConstraints = true
         scrollView.drawsBackground = false
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
         scrollView.borderType = .noBorder
+        scrollView.documentView = documentView
 
-        contentStack.translatesAutoresizingMaskIntoConstraints = false
-        contentStack.orientation = .vertical
-        contentStack.alignment = .leading
-        contentStack.spacing = 4
+        footerLabel.translatesAutoresizingMaskIntoConstraints = true
+        footerLabel.font = .systemFont(ofSize: 11, weight: .medium)
+        footerLabel.textColor = .secondaryLabelColor
+        footerLabel.alignment = .center
+        footerLabel.lineBreakMode = .byTruncatingTail
+        footerLabel.isHidden = true
 
-        let clipDoc = NSView()
-        clipDoc.translatesAutoresizingMaskIntoConstraints = false
-        clipDoc.addSubview(contentStack)
-
-        NSLayoutConstraint.activate([
-            contentStack.leadingAnchor.constraint(equalTo: clipDoc.leadingAnchor),
-            contentStack.trailingAnchor.constraint(equalTo: clipDoc.trailingAnchor),
-            contentStack.topAnchor.constraint(equalTo: clipDoc.topAnchor),
-            contentStack.bottomAnchor.constraint(equalTo: clipDoc.bottomAnchor)
-        ])
-
-        scrollView.documentView = clipDoc
         effectView.addSubview(scrollView)
+        effectView.addSubview(footerLabel)
         panel.contentView = effectView
-
-        effectView.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            scrollView.leadingAnchor.constraint(equalTo: effectView.leadingAnchor, constant: 10),
-            scrollView.trailingAnchor.constraint(equalTo: effectView.trailingAnchor, constant: -10),
-            scrollView.topAnchor.constraint(equalTo: effectView.topAnchor, constant: 10),
-            scrollView.bottomAnchor.constraint(equalTo: effectView.bottomAnchor, constant: -10)
-        ])
     }
 
     private func rebuildContents(
         windows: [WindowItem],
         displays: [DisplaySpacesDescriptor],
         selectedIndex: Int,
-        config: SwitcherConfig
+        config: SwitcherConfig,
+        geometry: SwitcherPanelGeometry,
+        screenRecordingGranted: Bool
     ) {
-        for view in contentStack.arrangedSubviews {
-            contentStack.removeArrangedSubview(view)
-            view.removeFromSuperview()
+        for subview in documentView.subviews {
+            subview.removeFromSuperview()
         }
         rowViews.removeAll()
         cardViews.removeAll()
+
+        panel.setContentSize(geometry.panelSize)
+        effectView.frame = NSRect(origin: .zero, size: geometry.panelSize)
+        scrollView.frame = geometry.scrollFrame
+        documentView.frame = NSRect(origin: .zero, size: geometry.documentSize)
+
+        if let footerFrame = geometry.footerFrame {
+            footerLabel.stringValue = screenRecordingNeedsRelaunch
+                ? "Screen Recording enabled — click Settings → Relaunch SnapSwitch to activate live previews"
+                : "Enable Screen Recording in SnapSwitch → Settings for live window previews"
+            footerLabel.frame = footerFrame
+            footerLabel.isHidden = false
+        } else {
+            footerLabel.isHidden = true
+        }
 
         if windows.isEmpty {
             let emptyLabel = NSTextField(labelWithString: "No switchable windows open")
             emptyLabel.font = .systemFont(ofSize: 13, weight: .medium)
             emptyLabel.textColor = .secondaryLabelColor
             emptyLabel.alignment = .center
-            emptyLabel.translatesAutoresizingMaskIntoConstraints = false
-            let box = NSView()
-            box.translatesAutoresizingMaskIntoConstraints = false
-            box.addSubview(emptyLabel)
-            NSLayoutConstraint.activate([
-                box.widthAnchor.constraint(equalToConstant: 540),
-                box.heightAnchor.constraint(equalToConstant: 52),
-                emptyLabel.centerXAnchor.constraint(equalTo: box.centerXAnchor),
-                emptyLabel.centerYAnchor.constraint(equalTo: box.centerYAnchor)
-            ])
-            contentStack.addArrangedSubview(box)
-            panel.setContentSize(NSSize(width: 560, height: 72))
+            emptyLabel.frame = NSRect(
+                x: 0,
+                y: max(0, (geometry.documentSize.height - 20) / 2.0),
+                width: geometry.documentSize.width,
+                height: 20
+            )
+            documentView.addSubview(emptyLabel)
             return
         }
 
         switch config.displayMode {
         case .iconsAndTitles:
-            buildListLayout(windows: windows, displays: displays, selectedIndex: selectedIndex, config: config)
+            for (index, item) in windows.enumerated() {
+                let rowFrame = geometry.itemFrames[index]
+                let row = SwitcherRowView(
+                    frame: rowFrame,
+                    rowIndex: index,
+                    item: item,
+                    icon: iconForApp(item: item),
+                    badgeText: item.spaceBadge(in: displays),
+                    showBadge: config.showSpaceBadges
+                )
+                row.isSelected = (index == selectedIndex)
+                row.onHover = { [weak controller] idx in
+                    controller?.handleHoveredRow(index: idx)
+                }
+                row.onClick = { [weak controller] idx in
+                    controller?.handleClickedRow(index: idx)
+                }
+                documentView.addSubview(row)
+                rowViews.append(row)
+            }
+
         case .thumbnails:
-            buildThumbnailGridLayout(windows: windows, displays: displays, selectedIndex: selectedIndex, config: config)
+            let activeIDs = Set(windows.map(\.id))
+            if lastDisplayedThumbnails.count > 96 {
+                lastDisplayedThumbnails = lastDisplayedThumbnails.filter { activeIDs.contains($0.key) }
+            }
+            for (index, item) in windows.enumerated() {
+                let cardFrame = geometry.itemFrames[index]
+                let card = SwitcherThumbnailCardView(
+                    frame: cardFrame,
+                    rowIndex: index,
+                    item: item,
+                    icon: iconForApp(item: item),
+                    displays: displays,
+                    showBadge: config.showSpaceBadges,
+                    screenRecordingGranted: screenRecordingGranted
+                )
+                if screenRecordingGranted, let cached = lastDisplayedThumbnails[item.id] {
+                    card.setPreviewImage(cached)
+                }
+                card.isSelected = (index == selectedIndex)
+                card.onHover = { [weak controller] idx in
+                    controller?.handleHoveredRow(index: idx)
+                }
+                card.onClick = { [weak controller] idx in
+                    controller?.handleClickedRow(index: idx)
+                }
+                documentView.addSubview(card)
+                cardViews.append(card)
+            }
         }
-    }
-
-    private func buildListLayout(
-        windows: [WindowItem],
-        displays: [DisplaySpacesDescriptor],
-        selectedIndex: Int,
-        config: SwitcherConfig
-    ) {
-        let panelWidth: CGFloat = 580
-        let contentWidth = panelWidth - 20
-
-        for (index, item) in windows.enumerated() {
-            let row = SwitcherRowView(
-                rowIndex: index,
-                item: item,
-                icon: iconForApp(item: item),
-                badgeText: item.spaceBadge(in: displays),
-                showBadge: config.showSpaceBadges
-            )
-            row.translatesAutoresizingMaskIntoConstraints = false
-            row.isSelected = (index == selectedIndex)
-            row.onHover = { [weak controller] idx in
-                controller?.handleHoveredRow(index: idx)
-            }
-            row.onClick = { [weak controller] idx in
-                controller?.handleClickedRow(index: idx)
-            }
-            contentStack.addArrangedSubview(row)
-            row.widthAnchor.constraint(equalToConstant: contentWidth).isActive = true
-            rowViews.append(row)
-        }
-
-        let maxVisibleRows = 9
-        let visibleRows = min(windows.count, maxVisibleRows)
-        let desiredHeight = CGFloat(visibleRows) * 50 + CGFloat(max(0, visibleRows - 1)) * 4 + 20
-        panel.setContentSize(NSSize(width: panelWidth, height: desiredHeight))
-    }
-
-    private func buildThumbnailGridLayout(
-        windows: [WindowItem],
-        displays: [DisplaySpacesDescriptor],
-        selectedIndex: Int,
-        config: SwitcherConfig
-    ) {
-        let columns = min(4, max(1, windows.count))
-        let rowCount = Int(ceil(Double(windows.count) / Double(columns)))
-        var currentRowStack: NSStackView?
-
-        for (index, item) in windows.enumerated() {
-            if index % columns == 0 {
-                let rowStack = NSStackView()
-                rowStack.orientation = .horizontal
-                rowStack.alignment = .centerY
-                rowStack.spacing = 8
-                contentStack.addArrangedSubview(rowStack)
-                currentRowStack = rowStack
-            }
-
-            let card = SwitcherThumbnailCardView(
-                rowIndex: index,
-                item: item,
-                icon: iconForApp(item: item),
-                badgeText: item.spaceBadge(in: displays),
-                showBadge: config.showSpaceBadges
-            )
-            card.isSelected = (index == selectedIndex)
-            card.onHover = { [weak controller] idx in
-                controller?.handleHoveredRow(index: idx)
-            }
-            card.onClick = { [weak controller] idx in
-                controller?.handleClickedRow(index: idx)
-            }
-            currentRowStack?.addArrangedSubview(card)
-            cardViews.append(card)
-        }
-
-        let panelWidth = CGFloat(columns) * 210 + CGFloat(max(0, columns - 1)) * 8 + 20
-        let visibleGridRows = min(3, rowCount)
-        let panelHeight = CGFloat(visibleGridRows) * 162 + CGFloat(max(0, visibleGridRows - 1)) * 8 + 20
-        panel.setContentSize(NSSize(width: panelWidth, height: panelHeight))
     }
 
     private func loadThumbnailsAsync(windows: [WindowItem]) {
         thumbnailLoadTask = Task { @MainActor [weak self, weak controller] in
             guard let self, let controller else { return }
+
+            var pending: [(Int, WindowID, CGRect, Bool)] = []
             for (index, item) in windows.enumerated() {
-                guard !Task.isCancelled else { return }
-                if let cached = await controller.cachedThumbnailIfReady(for: item.id) {
+                if let cached = await controller.cachedThumbnailIfReady(for: item.id, expectedBounds: item.bounds) {
+                    self.lastDisplayedThumbnails[item.id] = cached
                     if index < self.cardViews.count {
                         self.cardViews[index].setPreviewImage(cached)
                     }
-                    continue
+                } else {
+                    pending.append((index, item.id, item.bounds, item.isOnScreen))
                 }
-                if let fresh = await controller.thumbnail(for: item.id), !Task.isCancelled {
-                    if index < self.cardViews.count {
-                        self.cardViews[index].setPreviewImage(fresh)
+            }
+
+            guard !pending.isEmpty, !Task.isCancelled else { return }
+
+            await withTaskGroup(of: (Int, WindowID, CGImage?).self) { group in
+                for (index, wid, bounds, isOnScreen) in pending {
+                    group.addTask {
+                        let img = await controller.thumbnail(for: wid, expectedBounds: bounds, isOnScreen: isOnScreen)
+                        return (index, wid, img)
+                    }
+                }
+                for await (index, wid, image) in group {
+                    guard !Task.isCancelled else { break }
+                    if let image {
+                        self.lastDisplayedThumbnails[wid] = image
+                        if index < self.cardViews.count {
+                            self.cardViews[index].setPreviewImage(image)
+                        }
                     }
                 }
             }
@@ -257,9 +271,9 @@ final class SwitcherPanelController {
 
     private func scrollSelectionIntoView(index: Int) {
         if index >= 0 && index < rowViews.count {
-            rowViews[index].scrollToVisible(rowViews[index].bounds)
+            rowViews[index].scrollToVisible(rowViews[index].frame)
         } else if index >= 0 && index < cardViews.count {
-            cardViews[index].scrollToVisible(cardViews[index].bounds)
+            cardViews[index].scrollToVisible(cardViews[index].frame)
         }
     }
 
@@ -283,7 +297,10 @@ final class SwitcherPanelController {
             let mouse = NSEvent.mouseLocation
             return NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main
         case .activeScreen:
-            return NSScreen.main ?? NSScreen.screens.first
+            let mouse = NSEvent.mouseLocation
+            return NSScreen.main
+                ?? NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) })
+                ?? NSScreen.screens.first
         }
     }
 
@@ -292,7 +309,23 @@ final class SwitcherPanelController {
         if let cached = iconCache[key] {
             return cached
         }
-        if let icon = NSRunningApplication(processIdentifier: item.pid)?.icon {
+        let runningApp = NSRunningApplication(processIdentifier: item.pid)
+        if let bundleURL = runningApp?.bundleURL {
+            let icon = NSWorkspace.shared.icon(forFile: bundleURL.path)
+            if !icon.representations.isEmpty {
+                iconCache[key] = icon
+                return icon
+            }
+        }
+        if let bundleID = item.bundleIdentifier,
+           let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+            let icon = NSWorkspace.shared.icon(forFile: appURL.path)
+            if !icon.representations.isEmpty {
+                iconCache[key] = icon
+                return icon
+            }
+        }
+        if let icon = runningApp?.icon, !icon.representations.isEmpty {
             iconCache[key] = icon
             return icon
         }
