@@ -207,6 +207,7 @@ final class SwitcherThumbnailCardView: NSView {
 
     private let previewBox = NSView()
     private let previewImageView = NSImageView()
+    private let privacyOverlay = ImageBlurRenderer.makePrivacyOverlayBadge(compact: true)
     private let fallbackIconView = NSImageView()
     private let fallbackCaptionLabel = NSTextField(labelWithString: "")
     private var trackingAreaRef: NSTrackingArea?
@@ -248,12 +249,17 @@ final class SwitcherThumbnailCardView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func setPreviewImage(_ cgImage: CGImage) {
+    func setPreviewImage(_ cgImage: CGImage, isPrivacyBlurred: Bool = false) {
         let size = NSSize(width: cgImage.width, height: cgImage.height)
         previewImageView.image = NSImage(cgImage: cgImage, size: size)
         previewImageView.isHidden = false
         fallbackIconView.isHidden = true
         fallbackCaptionLabel.isHidden = true
+        privacyOverlay.isHidden = !isPrivacyBlurred
+    }
+
+    func setPrivacyBlurred(_ blurred: Bool) {
+        privacyOverlay.isHidden = !blurred
     }
 
     override func updateTrackingAreas() {
@@ -336,6 +342,8 @@ final class SwitcherThumbnailCardView: NSView {
         previewBox.addSubview(previewImageView)
         previewBox.addSubview(fallbackIconView)
         previewBox.addSubview(fallbackCaptionLabel)
+        privacyOverlay.isHidden = true
+        previewBox.addSubview(privacyOverlay)
 
         if rowIndex >= 0 && rowIndex < 9 {
             let numberBadge = SwitcherRowView.makeShortcutBadge(number: rowIndex + 1)
@@ -394,6 +402,11 @@ final class SwitcherThumbnailCardView: NSView {
             previewImageView.trailingAnchor.constraint(equalTo: previewBox.trailingAnchor),
             previewImageView.topAnchor.constraint(equalTo: previewBox.topAnchor),
             previewImageView.bottomAnchor.constraint(equalTo: previewBox.bottomAnchor),
+
+            privacyOverlay.leadingAnchor.constraint(equalTo: previewBox.leadingAnchor),
+            privacyOverlay.trailingAnchor.constraint(equalTo: previewBox.trailingAnchor),
+            privacyOverlay.topAnchor.constraint(equalTo: previewBox.topAnchor),
+            privacyOverlay.bottomAnchor.constraint(equalTo: previewBox.bottomAnchor),
 
             fallbackIconView.centerXAnchor.constraint(equalTo: previewBox.centerXAnchor),
             fallbackIconView.centerYAnchor.constraint(equalTo: previewBox.centerYAnchor, constant: -8),

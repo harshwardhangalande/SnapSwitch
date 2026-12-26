@@ -93,7 +93,10 @@ struct SnapSwitchProbeMain {
             print("Usage: snapswitch-probe jump <left|right> [steps]")
             exit(1)
         }
-        let steps = args.dropFirst().first.flatMap(Int.init) ?? 1
+        guard let steps = Int(args.dropFirst().first ?? "1"), (1...1000).contains(steps) else {
+            print("Expected a positive step count up to 1000.")
+            exit(1)
+        }
 
         let displays = SkyLightBridge.managedDisplaySpaces()
         let activeDisplayID = SkyLightBridge.cursorDisplayID() ?? SkyLightBridge.activeMenuBarDisplayID()
@@ -118,7 +121,8 @@ struct SnapSwitchProbeMain {
                 direction: direction,
                 steps: steps,
                 targetSpaceID: targetSpace.id,
-                backend: backend
+                backend: backend,
+                displayID: display.displayID
             )
             print(String(
                 format: "Jump %@ x%d via %@: before=%@ after=%@ settled=%@ elapsed=%.2f ms",
@@ -130,6 +134,7 @@ struct SnapSwitchProbeMain {
                 result.settled ? "true" : "false",
                 result.elapsedMilliseconds
             ))
+            if !result.settled { exit(1) }
         } catch {
             print("Jump failed: \(error)")
             exit(1)

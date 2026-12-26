@@ -11,6 +11,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private let grantAXMenuItem = NSMenuItem(title: "Grant Accessibility Permission…", action: #selector(grantAccessibilityClicked), keyEquivalent: "")
     private let grantSRMenuItem = NSMenuItem(title: "Grant Screen Recording for Previews…", action: #selector(grantScreenRecordingClicked), keyEquivalent: "")
     private let relaunchSRMenuItem = NSMenuItem(title: "Relaunch SnapSwitch to Activate Previews", action: #selector(relaunchForSRClicked), keyEquivalent: "")
+    private let privacyBlurMenuItem = NSMenuItem(title: "Privacy Blur (Meeting Mode)", action: #selector(togglePrivacyBlurClicked), keyEquivalent: "")
+    private let autoPrivacyBlurMenuItem = NSMenuItem(title: "Auto-Blur When Screen Sharing", action: #selector(toggleAutoPrivacyBlurClicked), keyEquivalent: "")
     private let startAtLoginMenuItem = NSMenuItem(title: "Start at Login", action: #selector(toggleStartAtLoginClicked), keyEquivalent: "")
 
     init(controller: SnapSwitchController, onOpenSettings: @escaping () -> Void) {
@@ -24,10 +26,20 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     func updatePermissions(
         _ status: PermissionStatus,
         hotkeyLabel: String,
-        displayMode: SwitcherDisplayMode
+        displayMode: SwitcherDisplayMode,
+        privacyBlurEnabled: Bool = false,
+        privacyBlurAutoDetect: Bool = true,
+        privacyBlurActive: Bool = false,
+        screenSharingDetected: Bool = false
     ) {
         if status.accessibilityGranted {
-            statusMenuItem.title = "Ready (\(hotkeyLabel) • Instant Space Jump)"
+            if privacyBlurActive {
+                statusMenuItem.title = screenSharingDetected && !privacyBlurEnabled
+                    ? "Ready (\(hotkeyLabel) • Privacy Blur: Screen Share)"
+                    : "Ready (\(hotkeyLabel) • Privacy Blur On)"
+            } else {
+                statusMenuItem.title = "Ready (\(hotkeyLabel) • Instant Space Jump)"
+            }
             grantAXMenuItem.isHidden = true
         } else {
             statusMenuItem.title = "Accessibility Required"
@@ -38,6 +50,25 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         grantSRMenuItem.isHidden = !needsSR
         let needsRelaunch = (displayMode == .thumbnails && status.screenRecordingNeedsRelaunch)
         relaunchSRMenuItem.isHidden = !needsRelaunch
+
+        privacyBlurMenuItem.state = privacyBlurEnabled ? .on : .off
+        privacyBlurMenuItem.title = (screenSharingDetected && !privacyBlurEnabled && privacyBlurAutoDetect)
+            ? "Privacy Blur (Auto-Active — Screen Sharing)"
+            : "Privacy Blur (Meeting Mode)"
+        autoPrivacyBlurMenuItem.state = privacyBlurAutoDetect ? .on : .off
+        updateStatusIcon(privacyBlurActive: privacyBlurActive)
+    }
+
+    private func updateStatusIcon(privacyBlurActive: Bool) {
+        guard let button = statusItem.button else { return }
+        let symbolName = privacyBlurActive ? "lock.rectangle.stack" : "rectangle.stack"
+        if let image = NSImage(systemSymbolName: symbolName, accessibilityDescription: "SnapSwitch")
+            ?? NSImage(systemSymbolName: "rectangle.stack", accessibilityDescription: "SnapSwitch") {
+            image.isTemplate = true
+            button.image = image
+        } else {
+            button.title = "SS"
+        }
     }
 
     private func setupStatusItem() {
@@ -65,6 +96,14 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         relaunchSRMenuItem.target = self
         relaunchSRMenuItem.isHidden = true
         menu.addItem(relaunchSRMenuItem)
+
+        menu.addItem(.separator())
+
+        privacyBlurMenuItem.target = self
+        menu.addItem(privacyBlurMenuItem)
+
+        autoPrivacyBlurMenuItem.target = self
+        menu.addItem(autoPrivacyBlurMenuItem)
 
         menu.addItem(.separator())
 
@@ -102,6 +141,20 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     func menuWillOpen(_ menu: NSMenu) {
         startAtLoginMenuItem.state = LaunchAtLoginManager.currentState().isChecked ? .on : .off
+        if let controller {
+            privacyBlurMenuItem.state = controller.config.privacyBlur.enabled ? .on : .off
+            autoPrivacyBlurMenuItem.state = controller.config.privacyBlur.autoDetectScreenSharing ? .on : .off
+        }
+    }
+
+    @objc private func togglePrivacyBlurClicked() {
+        guard let controller else { return }
+        controller.setPrivacyBlurEnabled(!controller.config.privacyBlur.enabled)
+    }
+
+    @objc private func toggleAutoPrivacyBlurClicked() {
+        guard let controller else { return }
+        controller.setPrivacyBlurAutoDetect(!controller.config.privacyBlur.autoDetectScreenSharing)
     }
 
     @objc private func toggleStartAtLoginClicked() {

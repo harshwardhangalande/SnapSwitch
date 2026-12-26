@@ -162,15 +162,27 @@ public struct HotkeyStateMachine: Sendable, Equatable {
         }
     }
 
-    public mutating func syncWindowCount(_ newCount: Int) {
+    /// Reconcile a refresh by identity. If a window vanished during a passive
+    /// refresh, don't silently transfer its selection to a different window.
+    mutating func reconcileSelection(from old: [WindowItem], to new: [WindowItem],
+                                     afterAction: Bool = false) -> Bool {
+        guard let index = selectedIndex, old.indices.contains(index), !new.isEmpty else { return false }
+        let selected = old[index]
+        let next = new.firstIndex { $0.id == selected.id && $0.pid == selected.pid }
+        guard next != nil || afterAction else { return false }
+        syncWindowCount(new.count, selected: next)
+        return true
+    }
+
+    public mutating func syncWindowCount(_ newCount: Int, selected: Int? = nil) {
         switch phase {
         case .idle:
             break
         case let .pendingShow(selectedIndex, _):
-            let clamped = max(0, min(selectedIndex, max(0, newCount - 1)))
+            let clamped = max(0, min(selected ?? selectedIndex, max(0, newCount - 1)))
             phase = .pendingShow(selectedIndex: clamped, windowCount: newCount)
         case let .visible(selectedIndex, _):
-            let clamped = max(0, min(selectedIndex, max(0, newCount - 1)))
+            let clamped = max(0, min(selected ?? selectedIndex, max(0, newCount - 1)))
             phase = .visible(selectedIndex: clamped, windowCount: newCount)
         }
     }

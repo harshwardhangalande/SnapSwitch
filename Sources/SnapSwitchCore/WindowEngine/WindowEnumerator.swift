@@ -28,13 +28,17 @@ public actor AXMetadataStore {
     }
 
     public func focusedWindowID(for pid: pid_t) -> WindowID? {
+        Self.readFocusedWindowID(for: pid)
+    }
+
+    static func readFocusedWindowID(for pid: pid_t) -> WindowID? {
         guard AXIsProcessTrusted() else { return nil }
         let appElement = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(appElement, 0.08)
 
         var focusedRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(appElement, kAXFocusedWindowAttribute as CFString, &focusedRef) == .success,
-              let focusedRef else {
+              let focusedRef, CFGetTypeID(focusedRef) == AXUIElementGetTypeID() else {
             return nil
         }
 
@@ -56,6 +60,7 @@ public actor AXMetadataStore {
         var next: [WindowID: AXWindowMetadata] = [:]
 
         for pid in uniquePIDs {
+            if Task.isCancelled { return metadataByWindowID }
             let appElement = AXUIElementCreateApplication(pid)
             AXUIElementSetMessagingTimeout(appElement, 0.12)
 
@@ -66,6 +71,7 @@ public actor AXMetadataStore {
             }
 
             for element in elements {
+                if Task.isCancelled { return metadataByWindowID }
                 var wid: CGWindowID = 0
                 guard ss_ax_element_window_id(element, &wid), wid != 0 else {
                     continue

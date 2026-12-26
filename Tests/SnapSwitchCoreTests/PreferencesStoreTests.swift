@@ -22,11 +22,17 @@ struct PreferencesStoreTests {
         custom.spaceScope = .currentSpace
         custom.spaceBackendMode = .standardFallback
         custom.appIconStyle = .light
+        custom.privacyBlur = PrivacyBlurConfig(
+            enabled: true,
+            autoDetectScreenSharing: false,
+            enabledCategories: [.messages, .passwords],
+            customRules: ["Slack", "Linear"]
+        )
         try store.save(custom)
 
         #expect(store.load() == custom)
 
-        // Legacy config JSON without `overrideCommandTab` or `appIconStyle` uses defaults.
+        // Legacy config JSON without `overrideCommandTab`, `appIconStyle`, or `privacyBlur` uses defaults.
         let legacyJSON = """
         {
           "hotkey": {
@@ -43,6 +49,7 @@ struct PreferencesStoreTests {
         #expect(migrated.hotkey == .optionTab)
         #expect(migrated.overrideCommandTab == true)
         #expect(migrated.appIconStyle == .auto)
+        #expect(migrated.privacyBlur == .default)
         #expect(migrated.activeHotkeys == [.optionTab, .commandTab])
         #expect(migrated.hotkeySummaryLabel == "⌥Tab + ⌘Tab")
 

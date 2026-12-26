@@ -46,6 +46,14 @@ public struct WindowItem: Sendable, Equatable, Identifiable {
         return trimmed.isEmpty ? appName : trimmed
     }
 
+    /// Strip the original title before passing a protected item to AppKit.
+    public func forDisplay(protected: Bool) -> WindowItem {
+        guard protected else { return self }
+        return WindowItem(id: id, pid: pid, appName: appName, bundleIdentifier: bundleIdentifier,
+                          title: "", bounds: bounds, spaceIDs: spaceIDs, isMinimized: isMinimized,
+                          isHidden: isHidden, isOnScreen: isOnScreen)
+    }
+
     public func withState(
         isMinimized: Bool? = nil,
         isHidden: Bool? = nil,

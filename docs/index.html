@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SnapSwitch — Instant Window Switching for macOS</title>
-  <meta name="description" content="Source-available Swift 6 and AppKit window switcher for macOS with zero Space-switch animation, one-handed Shift reverse, Quick Actions, and high-res Peek previews.">
+  <meta name="description" content="SnapSwitch v1.0.1 for Apple Silicon Macs. Switch individual windows across Spaces with Command-Tab, preview them with Peek and protect sensitive previews in Meeting Mode.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -156,8 +156,16 @@
       display: flex;
       flex-wrap: wrap;
       gap: 12px;
-      margin-bottom: 40px;
+      margin-bottom: 12px;
     }
+
+    .download-info {
+      margin: 0 0 36px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .download-info a { color: var(--cobalt); }
 
     .btn {
       display: inline-flex;
@@ -655,11 +663,16 @@
       <div class="container">
         <div class="hero-copy">
           <h1>Instant window switching for macOS, without the Space-switch slide.</h1>
-          <p class="hero-lead">SnapSwitch is a source-available, clean-room Swift 6 and AppKit switcher that overrides Command-Tab, jumps across Desktops and full-screen Spaces immediately, and keeps every window action under one hand.</p>
+          <p class="hero-lead">Tap Command-Tab to return to your last window. Hold it to browse windows across desktops and full-screen apps. Meeting Mode hides sensitive titles and blurs previews while you present.</p>
           <div class="actions">
-            <a class="btn btn-primary" href="https://github.com/harshwardhangalande/SnapSwitch/releases/latest" rel="noopener">Download v1.0.0 (arm64)</a>
+            <a class="btn btn-primary" href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.0.1/SnapSwitch-1.0.1-arm64.dmg" rel="noopener">Download v1.0.1 DMG</a>
             <a class="btn btn-secondary" href="#comparison">Compare with AltTab</a>
           </div>
+          <p class="download-info">Apple Silicon · macOS 15 or later · Ad-hoc signed, not notarized<br>
+            <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.0.1/SnapSwitch-1.0.1-arm64.zip">Download ZIP</a> ·
+            <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/tag/v1.0.1">Release notes</a> ·
+            <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.0.1/SHA256SUMS.txt">SHA-256 checksums</a>
+          </p>
         </div>
 
         <div class="demo-shell" id="switcherDemo" tabindex="0" aria-label="Interactive SnapSwitch switcher preview">
@@ -726,7 +739,7 @@
               <tr>
                 <td>Instant Space jump (no slide animation)</td>
                 <td class="col-snap">Built-in macOS 27 IOHID payload, legacy dock-swipe, and native fallback</td>
-                <td>Uses standard macOS Space switching</td>
+                <td><a href="https://github.com/lwouis/alt-tab-macos/issues/5555">Skipping Space animations is an open request</a></td>
               </tr>
               <tr>
                 <td>Command-Tab override</td>
@@ -736,7 +749,7 @@
               <tr>
                 <td>Backward step</td>
                 <td class="col-snap">Tap Shift alone while holding the modifier</td>
-                <td>Shift + Tab</td>
+                <td>Configurable previous-window shortcut</td>
               </tr>
               <tr>
                 <td>Direct jump badges</td>
@@ -746,7 +759,7 @@
               <tr>
                 <td>High-res Peek preview</td>
                 <td class="col-snap">Hold E, backtick, or Space for a zoomed 1440 px preview</td>
-                <td>Not built-in</td>
+                <td><a href="https://alt-tab.app/features">Full-size preview of the selected window</a></td>
               </tr>
               <tr>
                 <td>In-switcher actions</td>
@@ -760,7 +773,7 @@
               </tr>
               <tr>
                 <td>Maturity &amp; OS reach</td>
-                <td class="col-snap">v1.0.0 (macOS 15+, Apple Silicon arm64)</td>
+                <td class="col-snap">v1.0.1 (macOS 15+, Apple Silicon arm64)</td>
                 <td>Very mature, extensive localization and older macOS support</td>
               </tr>
             </tbody>
@@ -773,8 +786,8 @@
     <section id="features">
       <div class="container">
         <div class="section-intro">
-          <h2>What's included in v1.0.0</h2>
-          <p>Focused on instant cross-Space jumping, native Command-Tab ergonomics, and lightweight Swift 6 + AppKit performance.</p>
+          <h2>What's included in v1.0.1</h2>
+          <p>Quick taps now use the cached window order. SnapSwitch checks that the selected window receives focus and tries native switching if an instant jump fails.</p>
         </div>
 
         <div class="split-grid">
@@ -783,9 +796,9 @@
               <h3>Switching &amp; Navigation</h3>
               <span class="tier-tag">Built-in</span>
             </div>
-            <p class="tier-summary">Zero-animation Space transitions and single-hand controls.</p>
+            <p class="tier-summary">Jump between desktops and full-screen windows with one hand.</p>
             <ul class="feature-list">
-              <li>Instant Space jumping without macOS slide animations</li>
+              <li>Instant Space jumps with native fallback when needed</li>
               <li>HID-level Command-Tab override plus optional Option-Tab and Control-Tab</li>
               <li>Frosted-glass live thumbnail grid, Icons + Titles mode, and 120 ms silent quick-tap</li>
               <li>2D arrow navigation and single-finger Shift backward stepping</li>
@@ -794,15 +807,15 @@
 
           <div class="split-col">
             <div class="tier-head">
-              <h3>Actions &amp; Polish</h3>
+              <h3>Actions &amp; Privacy</h3>
               <span class="tier-tag">Built-in</span>
             </div>
-            <p class="tier-summary">Manage windows directly inside the HUD with native macOS polish.</p>
+            <p class="tier-summary">Manage windows and choose which previews to protect.</p>
             <ul class="feature-list">
               <li>Quick actions (W close, Q quit, H hide, M minimize) with fullscreen alert beep</li>
               <li>Direct 1–9 corner jump badges on cards and rows</li>
               <li>High-resolution Peek preview with spring zoom animation (E, backtick, or Space)</li>
-              <li>Machined Silver Light &amp; Dark icons, Start at Login, and Screen Recording circuit-breaker</li>
+              <li>Meeting Mode masks matching titles and previews. Turn it on manually before presenting if sharing goes undetected.</li>
             </ul>
           </div>
         </div>
@@ -841,7 +854,7 @@ open dist/SnapSwitch.app</pre>
         { id: 1, app: "iTerm2", title: "zsh — build-app.sh", space: "Desktop 1", fullScreen: false, color: "#22C55E", note: "Build complete in 11.4s. 41 tests in 7 suites passed." },
         { id: 2, app: "Zed", title: "SnapSwitch.swift", space: "Full Screen", fullScreen: true, color: "#3B82F6", note: "Editing HotkeyEventRouter.swift — Shift-only reverse active." },
         { id: 3, app: "Brave", title: "GitHub — SnapSwitch", space: "Full Screen", fullScreen: true, color: "#F97316", note: "Repository overview, Actions checks, and GitHub Pages settings." },
-        { id: 4, app: "TickTick", title: "Today", space: "Full Screen", fullScreen: true, color: "#38BDF8", note: "Review Peek zoom animation and ship SnapSwitch v1.0.0." },
+        { id: 4, app: "TickTick", title: "Today", space: "Full Screen", fullScreen: true, color: "#38BDF8", note: "Review Peek zoom animation and ship SnapSwitch v1.0.1." },
         { id: 5, app: "Finder", title: "Downloads", space: "Desktop 1", fullScreen: false, color: "#60A5FA", note: "Recent archives and exported DMG images." },
         { id: 6, app: "SnapSwitch", title: "SnapSwitch Settings", space: "Desktop 1", fullScreen: false, color: "#A78BFA", note: "Accessibility granted, Start at Login enabled, Cmd-Tab active." }
       ];

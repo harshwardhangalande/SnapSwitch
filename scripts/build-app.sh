@@ -3,7 +3,13 @@ set -euo pipefail
 
 ROOT_DIR="${0:A:h:h}"
 CONFIGURATION="${1:-debug}"
-APP_DIR="$ROOT_DIR/dist/SnapSwitch.app"
+if [[ "$CONFIGURATION" == "--release" || "$CONFIGURATION" == "release" ]]; then
+  BUILD_CONFIG="release"
+  APP_DIR="$ROOT_DIR/dist/SnapSwitch.app"
+else
+  BUILD_CONFIG="debug"
+  APP_DIR="$ROOT_DIR/dist/Development.noindex/SnapSwitch.app"
+fi
 CONTENTS_DIR="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
@@ -35,12 +41,6 @@ SIGN_IDENTITY="$(resolve_sign_identity)"
 
 cd "$ROOT_DIR"
 
-if [[ "$CONFIGURATION" == "--release" || "$CONFIGURATION" == "release" ]]; then
-  BUILD_CONFIG="release"
-else
-  BUILD_CONFIG="debug"
-fi
-
 echo "Building SnapSwitchApp ($BUILD_CONFIG, arm64)..."
 SWIFT_FLAGS=(-c "$BUILD_CONFIG" --arch arm64)
 if [[ "${SNAPSWITCH_DISABLE_SWIFT_SANDBOX:-0}" == "1" ]]; then
@@ -55,12 +55,18 @@ if [[ ! -f "$BIN_PATH" ]]; then
   exit 1
 fi
 
-rm -rf "$APP_DIR"
+if [[ -d "$APP_DIR" ]]; then
+  mkdir -p "$ROOT_DIR/dist/Previous.noindex"
+  mv "$APP_DIR" "$ROOT_DIR/dist/Previous.noindex/SnapSwitch-$BUILD_CONFIG-$(date +%Y%m%d-%H%M%S).app"
+fi
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 
 cp "$BIN_PATH" "$MACOS_DIR/SnapSwitch"
 chmod +x "$MACOS_DIR/SnapSwitch"
 cp "$ROOT_DIR/Packaging/Info.plist" "$CONTENTS_DIR/Info.plist"
+if [[ "$BUILD_CONFIG" == "debug" ]]; then
+  plutil -replace CFBundleVersion -string "2d1" "$CONTENTS_DIR/Info.plist"
+fi
 if [[ -f "$ROOT_DIR/Packaging/AppIcon.icns" ]]; then
   cp "$ROOT_DIR/Packaging/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
 fi

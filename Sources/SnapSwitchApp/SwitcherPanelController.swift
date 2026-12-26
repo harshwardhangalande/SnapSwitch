@@ -72,6 +72,9 @@ final class SwitcherPanelController {
         screenRecordingGranted: Bool
     ) {
         thumbnailLoadTask?.cancel()
+        if controller?.isPrivacyBlurActive == true || !screenRecordingGranted {
+            lastDisplayedThumbnails.removeAll()
+        }
         currentSelectedIndex = selectedIndex
         rebuildContents(
             windows: windows,
@@ -200,7 +203,7 @@ final class SwitcherPanelController {
                 let row = SwitcherRowView(
                     frame: rowFrame,
                     rowIndex: index,
-                    item: item,
+                    item: item.forDisplay(protected: controller?.shouldBlurThumbnail(for: item) == true),
                     icon: iconForApp(item: item),
                     badgeText: item.spaceBadge(in: displays),
                     showBadge: config.showSpaceBadges
@@ -226,13 +229,15 @@ final class SwitcherPanelController {
                 let card = SwitcherThumbnailCardView(
                     frame: cardFrame,
                     rowIndex: index,
-                    item: item,
+                    item: item.forDisplay(protected: controller?.shouldBlurThumbnail(for: item) == true),
                     icon: iconForApp(item: item),
                     displays: displays,
                     showBadge: config.showSpaceBadges,
                     screenRecordingGranted: screenRecordingGranted
                 )
-                if screenRecordingGranted, let cached = lastDisplayedThumbnails[item.id] {
+                if controller?.shouldBlurThumbnail(for: item) == true {
+                    card.setPrivacyBlurred(true)
+                } else if screenRecordingGranted, let cached = lastDisplayedThumbnails[item.id] {
                     card.setPreviewImage(cached)
                 }
                 card.isSelected = (index == selectedIndex)
@@ -248,39 +253,50 @@ final class SwitcherPanelController {
         }
     }
 
+    private func displayThumbnail(_ image: CGImage, for item: WindowItem, index: Int) {
+        guard let controller, cardViews.indices.contains(index) else { return }
+        let card = cardViews[index]
+        if controller.shouldBlurThumbnail(for: item) {
+            lastDisplayedThumbnails[item.id] = nil
+            guard let blurred = ImageBlurRenderer.blurredImage(from: image) else {
+                card.setPrivacyBlurred(true)
+                return
+            }
+            card.setPreviewImage(blurred, isPrivacyBlurred: true)
+        } else {
+            lastDisplayedThumbnails[item.id] = image
+            card.setPreviewImage(image)
+        }
+    }
+
     private func loadThumbnailsAsync(windows: [WindowItem]) {
         thumbnailLoadTask = Task { @MainActor [weak self, weak controller] in
             guard let self, let controller else { return }
 
-            var pending: [(Int, WindowID, CGRect, Bool)] = []
+            var pending: [(Int, WindowItem)] = []
             for (index, item) in windows.enumerated() {
-                if let cached = await controller.cachedThumbnailIfReady(for: item.id, expectedBounds: item.bounds) {
-                    self.lastDisplayedThumbnails[item.id] = cached
-                    if index < self.cardViews.count {
-                        self.cardViews[index].setPreviewImage(cached)
-                    }
+                guard !Task.isCancelled else { return }
+                if !controller.shouldBlurThumbnail(for: item),
+                   let cached = await controller.cachedThumbnailIfReady(for: item.id, expectedBounds: item.bounds) {
+                    guard !Task.isCancelled else { return }
+                    self.displayThumbnail(cached, for: item, index: index)
                 } else {
-                    pending.append((index, item.id, item.bounds, item.isOnScreen))
+                    pending.append((index, item))
                 }
             }
 
             guard !pending.isEmpty, !Task.isCancelled else { return }
 
-            await withTaskGroup(of: (Int, WindowID, CGImage?).self) { group in
-                for (index, wid, bounds, isOnScreen) in pending {
+            await withTaskGroup(of: (Int, WindowItem, CGImage?).self) { group in
+                for (index, item) in pending {
                     group.addTask {
-                        let img = await controller.thumbnail(for: wid, expectedBounds: bounds, isOnScreen: isOnScreen)
-                        return (index, wid, img)
+                        let img = await controller.thumbnail(for: item)
+                        return (index, item, img)
                     }
                 }
-                for await (index, wid, image) in group {
+                for await (index, item, image) in group {
                     guard !Task.isCancelled else { break }
-                    if let image {
-                        self.lastDisplayedThumbnails[wid] = image
-                        if index < self.cardViews.count {
-                            self.cardViews[index].setPreviewImage(image)
-                        }
-                    }
+                    if let image { self.displayThumbnail(image, for: item, index: index) }
                 }
             }
         }

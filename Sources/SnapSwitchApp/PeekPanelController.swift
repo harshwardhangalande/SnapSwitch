@@ -13,12 +13,14 @@ final class PeekPanelController {
     private let badgeLabel = NSTextField(labelWithString: "")
     private let previewContainer = NSView()
     private let previewImageView = NSImageView()
+    private let privacyOverlay = ImageBlurRenderer.makePrivacyOverlayBadge(compact: false)
     private let fallbackIconView = NSImageView()
     private let fallbackCaptionLabel = NSTextField(labelWithString: "")
 
     private weak var controller: SnapSwitchController?
     private var loadTask: Task<Void, Never>?
     private var currentWindowID: WindowID?
+    private var isCurrentBlurred = false
     private var isShowing = false
     private var animationGeneration = 0
     private var lastSourceRectInScreen: NSRect?
@@ -45,6 +47,7 @@ final class PeekPanelController {
         screenRecordingGranted: Bool,
         screenRecordingNeedsRelaunch: Bool,
         seedImage: CGImage?,
+        isPrivacyBlurred: Bool = false,
         sourceRectInScreen: NSRect? = nil,
         relativeToSwitcherWindowNumber switcherWindowNumber: Int?
     ) {
@@ -53,6 +56,8 @@ final class PeekPanelController {
         isShowing = true
         animationGeneration += 1
         currentWindowID = item.id
+        isCurrentBlurred = isPrivacyBlurred
+        privacyOverlay.isHidden = true
         if let sourceRectInScreen {
             lastSourceRectInScreen = sourceRectInScreen
         }
@@ -75,7 +80,7 @@ final class PeekPanelController {
 
         let icon = resolveAppIcon(for: item)
         iconView.image = icon
-        titleLabel.stringValue = item.displayTitle
+        titleLabel.stringValue = item.forDisplay(protected: isPrivacyBlurred).displayTitle
 
         if let badgeText = item.spaceBadge(in: displays), !badgeText.isEmpty {
             badgeLabel.stringValue = badgeText
@@ -101,6 +106,7 @@ final class PeekPanelController {
         } else {
             previewImageView.image = nil
             previewImageView.isHidden = true
+            privacyOverlay.isHidden = true
             fallbackIconView.isHidden = false
             fallbackCaptionLabel.isHidden = false
         }
@@ -350,6 +356,8 @@ final class PeekPanelController {
         previewContainer.addSubview(previewImageView)
         previewContainer.addSubview(fallbackIconView)
         previewContainer.addSubview(fallbackCaptionLabel)
+        privacyOverlay.isHidden = true
+        previewContainer.addSubview(privacyOverlay)
 
         effectView.addSubview(iconView)
         effectView.addSubview(titleLabel)
@@ -386,6 +394,11 @@ final class PeekPanelController {
             previewImageView.topAnchor.constraint(equalTo: previewContainer.topAnchor),
             previewImageView.bottomAnchor.constraint(equalTo: previewContainer.bottomAnchor),
 
+            privacyOverlay.leadingAnchor.constraint(equalTo: previewContainer.leadingAnchor),
+            privacyOverlay.trailingAnchor.constraint(equalTo: previewContainer.trailingAnchor),
+            privacyOverlay.topAnchor.constraint(equalTo: previewContainer.topAnchor),
+            privacyOverlay.bottomAnchor.constraint(equalTo: previewContainer.bottomAnchor),
+
             fallbackIconView.centerXAnchor.constraint(equalTo: previewContainer.centerXAnchor),
             fallbackIconView.centerYAnchor.constraint(equalTo: previewContainer.centerYAnchor, constant: -12),
             fallbackIconView.widthAnchor.constraint(equalToConstant: 64),
@@ -398,13 +411,26 @@ final class PeekPanelController {
     }
 
     private func setPreviewImage(_ cgImage: CGImage) {
+        let displayImage: CGImage
+        if isCurrentBlurred {
+            guard let blurred = ImageBlurRenderer.blurredImage(from: cgImage, maxPixelDimension: 220, radius: 16) else {
+                previewImageView.image = nil
+                previewImageView.isHidden = true
+                privacyOverlay.isHidden = false
+                return
+            }
+            displayImage = blurred
+        } else {
+            displayImage = cgImage
+        }
         previewImageView.image = NSImage(
-            cgImage: cgImage,
-            size: NSSize(width: cgImage.width, height: cgImage.height)
+            cgImage: displayImage,
+            size: NSSize(width: displayImage.width, height: displayImage.height)
         )
         previewImageView.isHidden = false
         fallbackIconView.isHidden = true
         fallbackCaptionLabel.isHidden = true
+        privacyOverlay.isHidden = !isCurrentBlurred
     }
 
     private func computePanelSize(forWindowBounds bounds: CGRect, in visibleFrame: NSRect) -> NSSize {

@@ -104,66 +104,56 @@ public enum SpaceJumpExecutor {
         steps: Int,
         targetSpaceID: SpaceID?,
         backend: any SpaceSwitching,
-        settleTimeoutMs: Int = 180
+        settleTimeoutMs: Int = 180,
+        displayID: String? = nil
+    ) async throws -> SpaceJumpResult {
+        try await execute(
+            direction: direction, steps: steps, targetSpaceID: targetSpaceID,
+            backend: backend, settleTimeoutMs: settleTimeoutMs
+        ) {
+            guard let displayID else { return SkyLightBridge.globalActiveSpaceID() }
+            return SkyLightBridge.managedDisplaySpaces()
+                .first(where: { $0.displayID == displayID })?.currentSpaceID
+        }
+    }
+
+    static func execute(
+        direction: SpaceDirection, steps: Int, targetSpaceID: SpaceID?,
+        backend: any SpaceSwitching, settleTimeoutMs: Int,
+        currentSpace: @Sendable () -> SpaceID?
     ) async throws -> SpaceJumpResult {
         let start = ContinuousClock.now
-        let beforeSpace = SkyLightBridge.globalActiveSpaceID()
-
-        if backend is StandardActivationBackend {
-            let elapsed = durationMs(from: start)
-            return SpaceJumpResult(
-                backendID: backend.backendID,
-                stepsPosted: 0,
-                settled: false,
-                beforeSpaceID: beforeSpace,
-                afterSpaceID: beforeSpace,
-                elapsedMilliseconds: elapsed
+        let before = currentSpace()
+        var posted = 0
+        var current = before
+        func result(settled: Bool) -> SpaceJumpResult {
+            SpaceJumpResult(
+                backendID: backend.backendID, stepsPosted: posted, settled: settled,
+                beforeSpaceID: before, afterSpaceID: current, elapsedMilliseconds: durationMs(from: start)
             )
         }
+        guard steps > 0, !(backend is StandardActivationBackend), before != nil else {
+            return result(settled: false)
+        }
+        if let targetSpaceID, before == targetSpaceID { return result(settled: true) }
 
-        for _ in 0..<steps {
+        for step in 0..<steps {
+            // Pace only between events. Never post another swipe after a newer switch took over.
+            if step > 0 { try await Task.sleep(for: .milliseconds(8)) }
+            try Task.checkCancellation()
             try backend.move(direction: direction)
-            if steps > 1 {
-                // Tiny pacing gap prevents Dock from coalescing or wedging multi-hop bursts.
-                try? await Task.sleep(for: .milliseconds(8))
-            }
+            posted += 1
         }
 
-        var currentSpace = SkyLightBridge.globalActiveSpaceID()
-        if let expected = targetSpaceID {
-            let deadline = ContinuousClock.now + .milliseconds(settleTimeoutMs)
-            while ContinuousClock.now < deadline {
-                if currentSpace == expected {
-                    break
-                }
-                try? await Task.sleep(for: .milliseconds(2))
-                currentSpace = SkyLightBridge.globalActiveSpaceID()
+        let deadline = ContinuousClock.now + .milliseconds(settleTimeoutMs)
+        while true {
+            try Task.checkCancellation()
+            current = currentSpace()
+            if let current, targetSpaceID.map({ $0 == current }) ?? (current != before) {
+                return result(settled: true)
             }
-            return SpaceJumpResult(
-                backendID: backend.backendID,
-                stepsPosted: steps,
-                settled: currentSpace == expected,
-                beforeSpaceID: beforeSpace,
-                afterSpaceID: currentSpace,
-                elapsedMilliseconds: durationMs(from: start)
-            )
-        } else {
-            let deadline = ContinuousClock.now + .milliseconds(settleTimeoutMs)
-            while ContinuousClock.now < deadline {
-                if currentSpace != nil && currentSpace != beforeSpace {
-                    break
-                }
-                try? await Task.sleep(for: .milliseconds(2))
-                currentSpace = SkyLightBridge.globalActiveSpaceID()
-            }
-            return SpaceJumpResult(
-                backendID: backend.backendID,
-                stepsPosted: steps,
-                settled: currentSpace != beforeSpace,
-                beforeSpaceID: beforeSpace,
-                afterSpaceID: currentSpace,
-                elapsedMilliseconds: durationMs(from: start)
-            )
+            guard ContinuousClock.now < deadline else { return result(settled: false) }
+            try await Task.sleep(for: .milliseconds(2))
         }
     }
 

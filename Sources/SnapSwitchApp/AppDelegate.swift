@@ -39,7 +39,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SwitcherUIDelegate {
         menuBarController = MenuBarController(controller: controller) { [weak self] in
             self?.settingsController.showWindowAndFocus()
         }
+        let needsSetup = controller.needsInitialAccessibilitySetup
         controller.start()
+        if needsSetup { settingsController.showWindowAndFocus() }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -130,6 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SwitcherUIDelegate {
             screenRecordingGranted: screenRecordingGranted,
             screenRecordingNeedsRelaunch: perms.screenRecordingNeedsRelaunch,
             seedImage: panelController.cachedDisplayedThumbnail(for: window.id),
+            isPrivacyBlurred: controller.shouldBlurThumbnail(for: window),
             sourceRectInScreen: panelController.selectedCardScreenFrame(),
             relativeToSwitcherWindowNumber: panelController.windowNumber
         )
@@ -145,9 +148,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SwitcherUIDelegate {
         menuBarController?.updatePermissions(
             status,
             hotkeyLabel: controller.config.hotkeySummaryLabel,
-            displayMode: controller.config.displayMode
+            displayMode: controller.config.displayMode,
+            privacyBlurEnabled: controller.config.privacyBlur.enabled,
+            privacyBlurAutoDetect: controller.config.privacyBlur.autoDetectScreenSharing,
+            privacyBlurActive: controller.isPrivacyBlurActive,
+            screenSharingDetected: controller.isScreenSharingDetected
         )
         settingsController.updatePermissions(status)
+        settingsController.updatePrivacyBlurStatus(
+            manualEnabled: controller.config.privacyBlur.enabled,
+            autoDetect: controller.config.privacyBlur.autoDetectScreenSharing,
+            screenSharingDetected: controller.isScreenSharingDetected
+        )
     }
 
     func diagnosticsDidUpdate(_ message: String) {

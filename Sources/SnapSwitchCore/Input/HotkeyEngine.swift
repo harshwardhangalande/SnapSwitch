@@ -355,6 +355,12 @@ public final class HotkeyEngine: @unchecked Sendable {
 
     private func handleEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            let hadSession = routerLock.withLock { router in
+                let active = router.isSessionActive
+                router = HotkeyEventRouter(bindings: router.bindings)
+                return active
+            }
+            if hadSession { onAction(.cancel) }
             let tap = runtimeLock.withLock { $0.eventTap }
             if let tap {
                 CGEvent.tapEnable(tap: tap, enable: true)
@@ -389,9 +395,14 @@ public final class HotkeyEngine: @unchecked Sendable {
 
         let flags = event.flags
         let isAutorepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
-        let decision = routerLock.withLock {
-            $0.handleKeyDown(keyCode: keyCode, flags: flags, isAutorepeat: isAutorepeat)
+        let (missedRelease, decision) = routerLock.withLock { router in
+            let missed = router.activeModifierFlagsRawValue.map {
+                !flags.contains(CGEventFlags(rawValue: $0))
+            } ?? false
+            return (missed, router.handleKeyDown(keyCode: keyCode, flags: flags, isAutorepeat: isAutorepeat))
         }
+        // Resynchronize the controller too when macOS dropped flagsChanged.
+        if missedRelease { onAction(.cancel) }
         if let action = decision.action {
             onAction(action)
         }

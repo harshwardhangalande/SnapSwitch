@@ -2,7 +2,7 @@ import AppKit
 import SnapSwitchCore
 
 @MainActor
-final class SettingsWindowController: NSWindowController {
+final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
     private weak var controller: SnapSwitchController?
     var onAppIconStyleChanged: (() -> Void)?
 
@@ -27,12 +27,21 @@ final class SettingsWindowController: NSWindowController {
     private let minimizedCheckbox = NSButton(checkboxWithTitle: "Include Minimized Windows", target: nil, action: nil)
     private let hiddenCheckbox = NSButton(checkboxWithTitle: "Include Hidden Apps", target: nil, action: nil)
     private let startAtLoginCheckbox = NSButton(checkboxWithTitle: "Start SnapSwitch at Login", target: nil, action: nil)
-    private let diagnosticLabel = NSTextField(labelWithString: "SnapSwitch v\(SnapSwitchCoreInfo.version)")
+    private let privacyBlurCheckbox = NSButton(checkboxWithTitle: "Enable Privacy Blur (Meeting Mode)", target: nil, action: nil)
+    private let privacyAutoDetectCheckbox = NSButton(checkboxWithTitle: "Auto-Blur When Screen Sharing Is Detected", target: nil, action: nil)
+    private let privacyStatusLabel = NSTextField(labelWithString: "Off")
+    private let privacyMessagesCheckbox = NSButton(checkboxWithTitle: "Messages", target: nil, action: nil)
+    private let privacyMailCheckbox = NSButton(checkboxWithTitle: "Mail", target: nil, action: nil)
+    private let privacyPasswordsCheckbox = NSButton(checkboxWithTitle: "1Password", target: nil, action: nil)
+    private let privacyWhatsAppCheckbox = NSButton(checkboxWithTitle: "WhatsApp", target: nil, action: nil)
+    private let privacyBankingCheckbox = NSButton(checkboxWithTitle: "Banking", target: nil, action: nil)
+    private let privacyCustomRulesField = NSTextField(string: "")
+    private let diagnosticLabel = NSTextField(labelWithString: "SnapSwitch v\(SnapSwitchCoreInfo.buildLabel)")
 
     init(controller: SnapSwitchController) {
         self.controller = controller
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 500, height: 590),
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 760),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -81,6 +90,26 @@ final class SettingsWindowController: NSWindowController {
             srButton.action = #selector(openScreenRecording)
             srButton.isHidden = false
         }
+    }
+
+    func updatePrivacyBlurStatus(manualEnabled: Bool, autoDetect: Bool, screenSharingDetected: Bool) {
+        if manualEnabled {
+            privacyStatusLabel.stringValue = screenSharingDetected
+                ? "Active — Manual (Screen Sharing Detected)"
+                : "Active — Manual"
+            privacyStatusLabel.textColor = .systemGreen
+        } else if autoDetect && screenSharingDetected {
+            privacyStatusLabel.stringValue = "Active — Screen Sharing Detected"
+            privacyStatusLabel.textColor = .systemGreen
+        } else if autoDetect {
+            privacyStatusLabel.stringValue = "Standby (Watching for Screen Share)"
+            privacyStatusLabel.textColor = .secondaryLabelColor
+        } else {
+            privacyStatusLabel.stringValue = "Off"
+            privacyStatusLabel.textColor = .secondaryLabelColor
+        }
+        privacyBlurCheckbox.state = manualEnabled ? .on : .off
+        privacyAutoDetectCheckbox.state = autoDetect ? .on : .off
     }
 
     func setDiagnosticMessage(_ message: String) {
@@ -184,6 +213,50 @@ final class SettingsWindowController: NSWindowController {
 
         root.addArrangedSubview(separator())
 
+        // Privacy Blur
+        let privacyHeaderRow = NSStackView(views: [sectionHeader("Privacy Blur"), privacyStatusLabel])
+        privacyHeaderRow.orientation = .horizontal
+        privacyHeaderRow.alignment = .firstBaseline
+        privacyHeaderRow.spacing = 10
+        privacyStatusLabel.font = .systemFont(ofSize: 11, weight: .medium)
+        privacyStatusLabel.textColor = .secondaryLabelColor
+        root.addArrangedSubview(privacyHeaderRow)
+
+        for box in [privacyBlurCheckbox, privacyAutoDetectCheckbox] {
+            box.target = self
+            box.action = #selector(settingsChanged)
+            root.addArrangedSubview(box)
+        }
+
+        let presetCheckboxes: [NSButton] = [
+            privacyMessagesCheckbox,
+            privacyMailCheckbox,
+            privacyPasswordsCheckbox,
+            privacyWhatsAppCheckbox,
+            privacyBankingCheckbox
+        ]
+        for box in presetCheckboxes {
+            box.target = self
+            box.action = #selector(settingsChanged)
+        }
+        let presetRow1 = NSStackView(views: [privacyMessagesCheckbox, privacyMailCheckbox, privacyPasswordsCheckbox])
+        presetRow1.orientation = .horizontal
+        presetRow1.spacing = 16
+        let presetRow2 = NSStackView(views: [privacyWhatsAppCheckbox, privacyBankingCheckbox])
+        presetRow2.orientation = .horizontal
+        presetRow2.spacing = 16
+        root.addArrangedSubview(labeledRow("Blur Apps:", control: presetRow1))
+        root.addArrangedSubview(labeledRow("", control: presetRow2))
+
+        privacyCustomRulesField.placeholderString = "e.g. Slack, Notion, Chase, com.linear"
+        privacyCustomRulesField.delegate = self
+        privacyCustomRulesField.target = self
+        privacyCustomRulesField.action = #selector(settingsChanged)
+        privacyCustomRulesField.widthAnchor.constraint(equalToConstant: 318).isActive = true
+        root.addArrangedSubview(labeledRow("Custom Rules:", control: privacyCustomRulesField))
+
+        root.addArrangedSubview(separator())
+
         // Footer
         let copyBtn = NSButton(title: "Copy Diagnostics", target: self, action: #selector(copyDiagnostics))
         diagnosticLabel.font = .systemFont(ofSize: 11)
@@ -245,6 +318,23 @@ final class SettingsWindowController: NSWindowController {
         }
 
         startAtLoginCheckbox.state = LaunchAtLoginManager.currentState().isChecked ? .on : .off
+
+        let pb = config.privacyBlur
+        privacyBlurCheckbox.state = pb.enabled ? .on : .off
+        privacyAutoDetectCheckbox.state = pb.autoDetectScreenSharing ? .on : .off
+        privacyMessagesCheckbox.state = pb.enabledCategories.contains(.messages) ? .on : .off
+        privacyMailCheckbox.state = pb.enabledCategories.contains(.mail) ? .on : .off
+        privacyPasswordsCheckbox.state = pb.enabledCategories.contains(.passwords) ? .on : .off
+        privacyWhatsAppCheckbox.state = pb.enabledCategories.contains(.whatsapp) ? .on : .off
+        privacyBankingCheckbox.state = pb.enabledCategories.contains(.banking) ? .on : .off
+        privacyCustomRulesField.stringValue = pb.customRules.joined(separator: ", ")
+        if let controller {
+            updatePrivacyBlurStatus(
+                manualEnabled: pb.enabled,
+                autoDetect: pb.autoDetectScreenSharing,
+                screenSharingDetected: controller.isScreenSharingDetected
+            )
+        }
 
         delaySlider.integerValue = config.apparitionDelayMs
         delayValueLabel.stringValue = "\(config.apparitionDelayMs) ms"
@@ -340,9 +430,28 @@ final class SettingsWindowController: NSWindowController {
         next.includeMinimizedWindows = minimizedCheckbox.state == .on
         next.includeHiddenApps = hiddenCheckbox.state == .on
 
+        var categories: Set<PrivacyBlurCategory> = []
+        if privacyMessagesCheckbox.state == .on { categories.insert(.messages) }
+        if privacyMailCheckbox.state == .on { categories.insert(.mail) }
+        if privacyPasswordsCheckbox.state == .on { categories.insert(.passwords) }
+        if privacyWhatsAppCheckbox.state == .on { categories.insert(.whatsapp) }
+        if privacyBankingCheckbox.state == .on { categories.insert(.banking) }
+        next.privacyBlur = PrivacyBlurConfig(
+            enabled: privacyBlurCheckbox.state == .on,
+            autoDetectScreenSharing: privacyAutoDetectCheckbox.state == .on,
+            enabledCategories: categories,
+            customRules: PrivacyBlurConfig.parseCustomRules(from: privacyCustomRulesField.stringValue)
+        )
+
         controller.updateConfig(next)
         if next.appIconStyle != previousIconStyle {
             onAppIconStyleChanged?()
+        }
+    }
+
+    func controlTextDidEndEditing(_ obj: Notification) {
+        if obj.object as? NSTextField === privacyCustomRulesField {
+            settingsChanged()
         }
     }
 

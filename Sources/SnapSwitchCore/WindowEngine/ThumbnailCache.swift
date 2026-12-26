@@ -29,6 +29,15 @@ public actor ThumbnailCache {
     }
 
     private var entries: [WindowID: CacheEntry] = [:]
+    private var protectedIDs: Set<WindowID> = []
+
+    func protect(_ ids: Set<WindowID>) {
+        protectedIDs = ids
+        for id in ids {
+            entries[id] = nil
+            inFlightCaptures[id]?.cancel()
+        }
+    }
     private var cachedShareableByID: [WindowID: SCWindow] = [:]
     private var lastShareableFetch: ContinuousClock.Instant?
     private var shareableFetchTask: Task<[WindowID: SCWindow], Error>?
@@ -69,6 +78,7 @@ public actor ThumbnailCache {
     }
 
     public func clear() {
+        for task in inFlightCaptures.values { task.cancel() }
         entries.removeAll()
         cachedShareableByID.removeAll()
         lastShareableFetch = nil
@@ -91,7 +101,7 @@ public actor ThumbnailCache {
         var freshCaptures = 0
 
         for item in limited {
-            if captureBlockedForSession {
+            if Task.isCancelled || captureBlockedForSession {
                 break
             }
             if let existing = entries[item.id],
@@ -114,7 +124,7 @@ public actor ThumbnailCache {
 
         // Trip the circuit breaker if Screen Recording denied capture or returned nothing
         // for visible on-screen windows (e.g. toggled ON without restarting SnapSwitch).
-        if !captureBlockedForSession && hadOnScreenAttempt && freshCaptures == 0 && entries.isEmpty {
+        if !Task.isCancelled && !captureBlockedForSession && hadOnScreenAttempt && freshCaptures == 0 && entries.isEmpty {
             captureBlockedForSession = true
         }
 
@@ -132,6 +142,7 @@ public actor ThumbnailCache {
         isOnScreen: Bool = true,
         targetWidth: Int = 460
     ) async -> CGImage? {
+        guard !protectedIDs.contains(windowID) else { return nil }
         guard !captureBlockedForSession, CGPreflightScreenCaptureAccess() else {
             return entries[windowID]?.image
         }
@@ -347,6 +358,7 @@ public actor ThumbnailCache {
     }
 
     private func store(image: CGImage, bounds: CGRect, for windowID: WindowID) {
+        guard !Task.isCancelled, !protectedIDs.contains(windowID) else { return }
         entries[windowID] = CacheEntry(image: image, bounds: bounds, updatedAt: ContinuousClock.now)
         if entries.count > maxEntries {
             let sorted = entries.sorted { $0.value.updatedAt < $1.value.updatedAt }
