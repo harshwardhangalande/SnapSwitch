@@ -8,7 +8,7 @@ set -euo pipefail
 #   ./scripts/package-dmg.sh
 
 ROOT_DIR="${0:A:h:h}"
-APP_DIR="$ROOT_DIR/dist/SnapSwitch.app"
+APP_DIR="$ROOT_DIR/dist/Release.noindex/SnapSwitch.app"
 DMG_PATH="$ROOT_DIR/dist/SnapSwitch.dmg"
 ZIP_PATH="$ROOT_DIR/dist/SnapSwitch.zip"
 

@@ -175,6 +175,10 @@ final class SwitcherPanelController {
             footerLabel.stringValue = screenRecordingNeedsRelaunch
                 ? "Screen Recording enabled — click Settings → Relaunch SnapSwitch to activate live previews"
                 : "Enable Screen Recording in SnapSwitch → Settings for live window previews"
+            if let query = controller?.searchQuery {
+                let text = query.isEmpty ? "Search windows" : query
+                footerLabel.stringValue = "⌕  \(text)    ·    \(windows.count) matches    ·    Esc to clear"
+            }
             footerLabel.frame = footerFrame
             footerLabel.isHidden = false
         } else {
@@ -182,7 +186,7 @@ final class SwitcherPanelController {
         }
 
         if windows.isEmpty {
-            let emptyLabel = NSTextField(labelWithString: "No switchable windows open")
+            let emptyLabel = NSTextField(labelWithString: controller?.searchQuery == nil ? "No open windows here. Press a pinned number to launch its app." : "No matching windows")
             emptyLabel.font = .systemFont(ofSize: 13, weight: .medium)
             emptyLabel.textColor = .secondaryLabelColor
             emptyLabel.alignment = .center
@@ -203,7 +207,9 @@ final class SwitcherPanelController {
                 let row = SwitcherRowView(
                     frame: rowFrame,
                     rowIndex: index,
-                    item: item.forDisplay(protected: controller?.shouldBlurThumbnail(for: item) == true),
+                    shortcut: controller?.shortcutNumber(item),
+                    pinned: controller?.pinned(item) == true,
+                    item: controller?.displayedItem(item) ?? item,
                     icon: iconForApp(item: item),
                     badgeText: item.spaceBadge(in: displays),
                     showBadge: config.showSpaceBadges
@@ -229,13 +235,17 @@ final class SwitcherPanelController {
                 let card = SwitcherThumbnailCardView(
                     frame: cardFrame,
                     rowIndex: index,
-                    item: item.forDisplay(protected: controller?.shouldBlurThumbnail(for: item) == true),
+                    shortcut: controller?.shortcutNumber(item),
+                    pinned: controller?.pinned(item) == true,
+                    item: controller?.displayedItem(item) ?? item,
                     icon: iconForApp(item: item),
                     displays: displays,
                     showBadge: config.showSpaceBadges,
                     screenRecordingGranted: screenRecordingGranted
                 )
-                if controller?.shouldBlurThumbnail(for: item) == true {
+                if controller?.captureAllowed(item) == false {
+                    lastDisplayedThumbnails[item.id] = nil
+                } else if controller?.shouldBlurThumbnail(for: item) == true {
                     card.setPrivacyBlurred(true)
                 } else if screenRecordingGranted, let cached = lastDisplayedThumbnails[item.id] {
                     card.setPreviewImage(cached)
@@ -254,7 +264,7 @@ final class SwitcherPanelController {
     }
 
     private func displayThumbnail(_ image: CGImage, for item: WindowItem, index: Int) {
-        guard let controller, cardViews.indices.contains(index) else { return }
+        guard let controller, controller.captureAllowed(item), cardViews.indices.contains(index) else { return }
         let card = cardViews[index]
         if controller.shouldBlurThumbnail(for: item) {
             lastDisplayedThumbnails[item.id] = nil
@@ -274,8 +284,12 @@ final class SwitcherPanelController {
             guard let self, let controller else { return }
 
             var pending: [(Int, WindowItem)] = []
-            for (index, item) in windows.enumerated() {
+            let center = self.currentSelectedIndex
+            let prioritized = windows.indices.sorted { abs($0 - center) < abs($1 - center) }
+            for index in prioritized {
+                let item = windows[index]
                 guard !Task.isCancelled else { return }
+                guard controller.captureAllowed(item) else { continue }
                 if !controller.shouldBlurThumbnail(for: item),
                    let cached = await controller.cachedThumbnailIfReady(for: item.id, expectedBounds: item.bounds) {
                     guard !Task.isCancelled else { return }
@@ -287,16 +301,20 @@ final class SwitcherPanelController {
 
             guard !pending.isEmpty, !Task.isCancelled else { return }
 
-            await withTaskGroup(of: (Int, WindowItem, CGImage?).self) { group in
-                for (index, item) in pending {
-                    group.addTask {
-                        let img = await controller.thumbnail(for: item)
-                        return (index, item, img)
+            // Bound concurrent capture and finish the nearest cards first.
+            for start in stride(from: 0, to: pending.count, by: 3) {
+                guard !Task.isCancelled else { return }
+                await withTaskGroup(of: (Int, WindowItem, CGImage?).self) { group in
+                    for (index, item) in pending[start...].prefix(3) {
+                        group.addTask {
+                            let img = await controller.thumbnail(for: item)
+                            return (index, item, img)
+                        }
                     }
-                }
-                for await (index, item, image) in group {
-                    guard !Task.isCancelled else { break }
-                    if let image { self.displayThumbnail(image, for: item, index: index) }
+                    for await (index, item, image) in group {
+                        guard !Task.isCancelled else { break }
+                        if let image { self.displayThumbnail(image, for: item, index: index) }
+                    }
                 }
             }
         }
@@ -304,9 +322,9 @@ final class SwitcherPanelController {
 
     private func scrollSelectionIntoView(index: Int) {
         if index >= 0 && index < rowViews.count {
-            rowViews[index].scrollToVisible(rowViews[index].frame)
+            rowViews[index].scrollToVisible(rowViews[index].bounds)
         } else if index >= 0 && index < cardViews.count {
-            cardViews[index].scrollToVisible(cardViews[index].frame)
+            cardViews[index].scrollToVisible(cardViews[index].bounds)
         }
     }
 

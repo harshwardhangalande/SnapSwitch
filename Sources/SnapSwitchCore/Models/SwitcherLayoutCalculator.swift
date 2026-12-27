@@ -65,13 +65,15 @@ public enum SwitcherLayoutCalculator {
         windows: [WindowItem],
         displayMode: SwitcherDisplayMode,
         maxPanelWidth: CGFloat,
-        showFooter: Bool
+        showFooter: Bool,
+        options: SwitchingOptions = SwitchingOptions(),
+        maxPanelHeight: CGFloat = .greatestFiniteMagnitude
     ) -> SwitcherPanelGeometry {
         calculate(
             windowBounds: windows.map(\.bounds),
             displayMode: displayMode,
             maxPanelWidth: maxPanelWidth,
-            showFooter: showFooter
+            showFooter: showFooter, options: options, maxPanelHeight: maxPanelHeight
         )
     }
 
@@ -79,7 +81,9 @@ public enum SwitcherLayoutCalculator {
         windowBounds: [CGRect],
         displayMode: SwitcherDisplayMode,
         maxPanelWidth: CGFloat,
-        showFooter: Bool
+        showFooter: Bool,
+        options: SwitchingOptions = SwitchingOptions(),
+        maxPanelHeight: CGFloat = .greatestFiniteMagnitude
     ) -> SwitcherPanelGeometry {
         let itemCount = windowBounds.count
         let extraFooter = showFooter ? (footerHeight + 8) : 0
@@ -129,7 +133,13 @@ public enum SwitcherLayoutCalculator {
 
         case .thumbnails:
             let availableContentWidth = max(maxCardWidth, maxPanelWidth - gridPadding * 2)
-            let cardWidths = windowBounds.map(cardWidth(forWindowBounds:))
+            let scale: CGFloat = options.adaptive
+                ? min(1.5, max(0.65, sqrt(8 / CGFloat(itemCount)))) : 1
+            let height = min(280, max(72, (CGFloat(options.previewHeight) * scale).rounded()))
+            let cardHeight = Self.cardHeight - previewHeight + height
+            let cardWidths = windowBounds.map { bounds in
+                min(availableContentWidth, max(122, (cardWidth(forWindowBounds: bounds) * height / previewHeight).rounded()))
+            }
 
             // Pack cards left-to-right into rows up to availableContentWidth.
             struct RowBucket {
@@ -169,7 +179,8 @@ public enum SwitcherLayoutCalculator {
 
             let totalRows = rows.count
             let totalDocHeight = CGFloat(totalRows) * cardHeight + CGFloat(max(0, totalRows - 1)) * cardSpacingY
-            let visibleRows = min(totalRows, maxVisibleGridRows)
+            let usableHeight = maxPanelHeight - gridPadding * 2 - extraFooter
+            let visibleRows = max(1, min(totalRows, options.rowLimit, Int(min(6, max(0, (usableHeight + cardSpacingY) / (cardHeight + cardSpacingY))))))
             let visibleHeight = CGFloat(visibleRows) * cardHeight + CGFloat(max(0, visibleRows - 1)) * cardSpacingY
 
             let panelSize = CGSize(

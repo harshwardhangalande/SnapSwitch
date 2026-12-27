@@ -39,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SwitcherUIDelegate {
         menuBarController = MenuBarController(controller: controller) { [weak self] in
             self?.settingsController.showWindowAndFocus()
         }
+        menuBarController?.onOptions = { [weak self] in self?.settingsController.showSwitchingOptions() }
         let needsSetup = controller.needsInitialAccessibilitySetup
         controller.start()
         if needsSetup { settingsController.showWindowAndFocus() }
@@ -120,7 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SwitcherUIDelegate {
         displays: [DisplaySpacesDescriptor],
         screenRecordingGranted: Bool
     ) {
-        guard let window else {
+        guard let window, controller.captureAllowed(window) else {
             peekPanelController.hide(animated: true)
             return
         }

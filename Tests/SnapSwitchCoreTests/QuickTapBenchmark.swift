@@ -47,3 +47,41 @@ func quickTapMetadataBenchmark() throws {
         print(String(format: "%@: median %.3f, p95 %.3f", name, (sorted[24] + sorted[25]) / 2, sorted[47]))
     }
 }
+
+// Deterministic workload for the v1.1 selection and search paths.
+// Keeps real user data, rendering, capture, and OS activation out of these samples.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["SNAPSWITCH_BENCHMARK"] == "1"))
+func switchingWorkloadBenchmark() throws {
+    var options = SwitchingOptions()
+    options.rules["App 2", default: .init()].grouping = .grouped
+    options.rules["App 1", default: .init()].skipQuick = true
+    options.pins[5] = WindowPin(bundleID: "App 4", name: "App 4", title: "Document 4")
+    for count in [10, 30, 60] {
+        let windows = (0..<count).map { index in
+            let app = "App \(index % 5)"
+            return WindowItem(id: WindowID(index + 1), pid: pid_t(index % 5 + 1), appName: app,
+                              bundleIdentifier: app, title: "Document \(index)", bounds: .zero, spaceIDs: [1])
+        }
+        var selections: [Double] = []
+        var searches: [Double] = []
+        for iteration in 0..<510 {
+            let start = ContinuousClock.now
+            let visible = options.filtered(windows, profile: .all, frontPID: 1, activeSpace: 1, displays: [])
+            let index = options.quickIndex(in: visible, mru: windows, reverse: false)
+            let middle = ContinuousClock.now
+            let pins = PinMap(windows: visible, options: options)
+            let result = WindowSearch.ranked(visible, query: "dcm 4", displays: [], privateIDs: [], aliases: [:])
+            let end = ContinuousClock.now
+            try #require(index.map { visible[$0].id } == 3 && pins.slots[5] == 5 && !result.isEmpty)
+            if iteration >= 10 {
+                selections.append(Double((middle - start).components.attoseconds) / 1e15)
+                searches.append(Double((end - middle).components.attoseconds) / 1e15)
+            }
+        }
+        for (name, values) in [("Rules + quick selection", selections), ("Pin resolution + search", searches)] {
+            let sorted = values.sorted()
+            print(String(format: "%@ (%d synthetic windows, 500 samples): median %.4f ms, p95 %.4f ms",
+                         name, count, (sorted[249] + sorted[250]) / 2, sorted[474]))
+        }
+    }
+}

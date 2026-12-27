@@ -55,6 +55,7 @@ public struct HotkeyBinding: Sendable, Equatable, Codable {
 }
 
 public struct SwitcherConfig: Sendable, Equatable, Codable {
+    public var options = SwitchingOptions()
     public var hotkey: HotkeyBinding
     public var overrideCommandTab: Bool
     public var apparitionDelayMs: Int
@@ -100,6 +101,7 @@ public struct SwitcherConfig: Sendable, Equatable, Codable {
     }
 
     private enum CodingKeys: String, CodingKey {
+        case options
         case hotkey
         case overrideCommandTab
         case apparitionDelayMs
@@ -146,9 +148,21 @@ public struct SwitcherConfig: Sendable, Equatable, Codable {
             appIconStyle: appIconStyle,
             privacyBlur: privacyBlur
         )
+        if var decoded = try? container.decode(SwitchingOptions.self, forKey: .options) {
+            decoded.pins = Array((decoded.pins + Array(repeating: nil, count: 9)).prefix(9))
+            decoded.rowLimit = min(6, max(1, decoded.rowLimit))
+            decoded.previewHeight = min(200, max(80, decoded.previewHeight))
+            if decoded.conflict(with: primaryBindings) != nil {
+                decoded.profiles = []
+                decoded.actionKeys = [:]
+            }
+            options = decoded
+        }
     }
 
-    public var activeHotkeys: [HotkeyBinding] {
+    public var activeHotkeys: [HotkeyBinding] { primaryBindings + options.profiles.map(\.binding) }
+
+    public var primaryBindings: [HotkeyBinding] {
         var result = [hotkey]
         if overrideCommandTab && hotkey.modifierFlagsRawValue != HotkeyBinding.commandTab.modifierFlagsRawValue {
             result.append(.commandTab)

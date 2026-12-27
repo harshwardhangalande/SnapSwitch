@@ -4,6 +4,8 @@ import SnapSwitchCore
 @MainActor
 final class SwitcherRowView: NSView {
     let rowIndex: Int
+    private let shortcut: Int?
+    private let pinned: Bool
     var onHover: ((Int) -> Void)?
     var onClick: ((Int) -> Void)?
 
@@ -24,12 +26,16 @@ final class SwitcherRowView: NSView {
     init(
         frame: NSRect,
         rowIndex: Int,
+        shortcut: Int?,
+        pinned: Bool,
         item: WindowItem,
         icon: NSImage,
         badgeText: String?,
         showBadge: Bool
     ) {
         self.rowIndex = rowIndex
+        self.shortcut = shortcut
+        self.pinned = pinned
         super.init(frame: frame)
         wantsLayer = true
         layer?.cornerRadius = 10
@@ -106,8 +112,8 @@ final class SwitcherRowView: NSView {
         var trailingAnchorTarget: NSLayoutXAxisAnchor = trailingAnchor
         var trailingPadding: CGFloat = -12
 
-        if rowIndex >= 0 && rowIndex < 9 {
-            let numberBadge = Self.makeShortcutBadge(number: rowIndex + 1)
+        if let shortcut {
+            let numberBadge = Self.makeShortcutBadge(number: shortcut, pinned: pinned)
             addSubview(numberBadge)
             NSLayoutConstraint.activate([
                 numberBadge.trailingAnchor.constraint(equalTo: trailingAnchorTarget, constant: trailingPadding),
@@ -141,7 +147,7 @@ final class SwitcherRowView: NSView {
                 badgeLabel.topAnchor.constraint(equalTo: badgeContainer.topAnchor, constant: 3),
                 badgeLabel.bottomAnchor.constraint(equalTo: badgeContainer.bottomAnchor, constant: -3),
 
-                badgeContainer.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+                badgeContainer.trailingAnchor.constraint(equalTo: trailingAnchorTarget, constant: trailingPadding),
                 badgeContainer.centerYAnchor.constraint(equalTo: centerYAnchor)
             ])
 
@@ -171,12 +177,13 @@ final class SwitcherRowView: NSView {
         }
     }
 
-    static func makeShortcutBadge(number: Int) -> NSView {
+    static func makeShortcutBadge(number: Int, pinned: Bool) -> NSView {
         let badge = NSView()
         badge.translatesAutoresizingMaskIntoConstraints = false
         badge.wantsLayer = true
         badge.layer?.cornerRadius = 5
-        badge.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.62).cgColor
+        badge.layer?.backgroundColor = pinned ? NSColor.controlAccentColor.cgColor : NSColor.black.withAlphaComponent(0.62).cgColor
+        badge.toolTip = pinned ? "Pinned to \(number)" : "Press \(number) to switch"
         badge.layer?.borderWidth = 0.75
         badge.layer?.borderColor = NSColor.white.withAlphaComponent(0.24).cgColor
 
@@ -198,6 +205,8 @@ final class SwitcherRowView: NSView {
 @MainActor
 final class SwitcherThumbnailCardView: NSView {
     let rowIndex: Int
+    private let shortcut: Int?
+    private let pinned: Bool
     var onHover: ((Int) -> Void)?
     var onClick: ((Int) -> Void)?
 
@@ -222,6 +231,8 @@ final class SwitcherThumbnailCardView: NSView {
     init(
         frame: NSRect,
         rowIndex: Int,
+        shortcut: Int?,
+        pinned: Bool,
         item: WindowItem,
         icon: NSImage,
         displays: [DisplaySpacesDescriptor],
@@ -229,6 +240,8 @@ final class SwitcherThumbnailCardView: NSView {
         screenRecordingGranted: Bool
     ) {
         self.rowIndex = rowIndex
+        self.shortcut = shortcut
+        self.pinned = pinned
         super.init(frame: frame)
         wantsLayer = true
         layer?.cornerRadius = 12
@@ -345,8 +358,8 @@ final class SwitcherThumbnailCardView: NSView {
         privacyOverlay.isHidden = true
         previewBox.addSubview(privacyOverlay)
 
-        if rowIndex >= 0 && rowIndex < 9 {
-            let numberBadge = SwitcherRowView.makeShortcutBadge(number: rowIndex + 1)
+        if let shortcut {
+            let numberBadge = SwitcherRowView.makeShortcutBadge(number: shortcut, pinned: pinned)
             previewBox.addSubview(numberBadge)
             NSLayoutConstraint.activate([
                 numberBadge.leadingAnchor.constraint(equalTo: previewBox.leadingAnchor, constant: 5),

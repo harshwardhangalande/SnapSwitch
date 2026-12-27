@@ -57,6 +57,17 @@ public struct HotkeyStateMachine: Sendable, Equatable {
         }
     }
 
+    // A profile with only closed launchable app pins still accepts 1–9.
+    mutating func beginEmptySession() -> [HotkeyEffect] {
+        guard !isSessionActive else { return [] }
+        if apparitionDelayMs == 0 {
+            phase = .visible(selectedIndex: 0, windowCount: 0)
+            return [.showSwitcher(selectedIndex: 0)]
+        }
+        phase = .pendingShow(selectedIndex: 0, windowCount: 0)
+        return [.startApparitionTimer(delayMs: apparitionDelayMs)]
+    }
+
     public mutating func handle(_ event: HotkeyInputEvent) -> [HotkeyEffect] {
         switch event {
         case let .nextPressed(windowCount):

@@ -5,6 +5,7 @@ import SnapSwitchCore
 final class MenuBarController: NSObject, NSMenuDelegate {
     private let statusItem: NSStatusItem
     private weak var controller: SnapSwitchController?
+    var onOptions: (() -> Void)?
     private let onOpenSettings: () -> Void
 
     private let statusMenuItem = NSMenuItem(title: "Checking permissions…", action: nil, keyEquivalent: "")
@@ -110,6 +111,9 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettingsClicked), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
+        let optionsItem = NSMenuItem(title: "Switching Options…", action: #selector(optionsClicked), keyEquivalent: "")
+        optionsItem.target = self
+        menu.addItem(optionsItem)
 
         startAtLoginMenuItem.target = self
         startAtLoginMenuItem.state = LaunchAtLoginManager.currentState().isChecked ? .on : .off
@@ -171,6 +175,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             controller?.uiDelegate?.diagnosticsDidUpdate("Start at Login error: \(error.localizedDescription)")
         }
     }
+
+    @objc private func optionsClicked() { onOptions?() }
 
     @objc private func openSettingsClicked() {
         onOpenSettings()

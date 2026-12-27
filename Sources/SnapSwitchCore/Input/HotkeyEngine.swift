@@ -5,6 +5,7 @@ import Foundation
 import os
 
 public enum SwitcherQuickAction: Sendable, Equatable {
+    case togglePin
     case closeWindow
     case quitApp
     case toggleHideApp
@@ -15,6 +16,11 @@ public enum SwitcherQuickAction: Sendable, Equatable {
 }
 
 public enum HotkeyTapAction: Sendable, Equatable {
+    case record(UInt16, UInt64)
+    case startProfile(ProfileFilter, reverse: Bool)
+    case search
+    case searchKey(UInt16, shift: Bool)
+    case endSearch
     case next
     case previous
     case navigate(NavigationDirection)
@@ -29,6 +35,11 @@ public struct HotkeyEventRouter: Sendable, Equatable {
 
     public var bindings: [HotkeyBinding]
     private(set) public var activeModifierFlagsRawValue: UInt64?
+    var options = SwitchingOptions()
+    var passThrough = false
+    var recording = false
+    private var searching = false
+    private var trigger: UInt16 = 48
     private var previousShiftDown = false
     private var activePeekKeyCode: UInt16?
     private var suppressedKeyCodes: Set<UInt16> = []
@@ -52,6 +63,7 @@ public struct HotkeyEventRouter: Sendable, Equatable {
                 previousShiftDown = false
             }
         } else {
+            searching = false
             activeModifierFlagsRawValue = nil
             previousShiftDown = false
             activePeekKeyCode = nil
@@ -67,12 +79,14 @@ public struct HotkeyEventRouter: Sendable, Equatable {
         let requiredFlags = CGEventFlags(rawValue: activeRaw)
         let currentModifiers = flags.intersection(Self.relevantModifierMask)
         guard currentModifiers.contains(requiredFlags) else {
+            searching = false
             activeModifierFlagsRawValue = nil
             previousShiftDown = false
             activePeekKeyCode = nil
             return .modifierReleased
         }
 
+        guard !searching, !options.standardReverse else { return nil }
         let shiftDown = flags.contains(.maskShift)
         let shiftJustPressed = shiftDown && !previousShiftDown
         previousShiftDown = shiftDown
@@ -85,28 +99,47 @@ public struct HotkeyEventRouter: Sendable, Equatable {
         isAutorepeat: Bool = false
     ) -> (consume: Bool, action: HotkeyTapAction?) {
         let currentModifiers = flags.intersection(Self.relevantModifierMask)
+        if recording {
+            if !isAutorepeat { recording = false }
+            suppressedKeyCodes.insert(keyCode)
+            return (true, isAutorepeat ? nil : .record(keyCode, flags.rawValue))
+        }
+        if passThrough && !isSessionActive { return (false, nil) }
+        let reverse = options.standardReverse && flags.contains(.maskShift)
 
         if let activeRaw = activeModifierFlagsRawValue {
             let requiredFlags = CGEventFlags(rawValue: activeRaw)
             if !currentModifiers.contains(requiredFlags) {
                 // Recover gracefully if a modifier-release flagsChanged event was dropped by the OS.
+                searching = false
                 activeModifierFlagsRawValue = nil
                 previousShiftDown = false
                 activePeekKeyCode = nil
             } else {
-                if bindings.contains(where: { $0.keyCode == keyCode }) {
+                if searching && keyCode == 53 {
+                    searching = false
                     suppressedKeyCodes.insert(keyCode)
-                    return (true, .next)
+                    return (true, .endSearch)
+                }
+                if searching && ![36, 76, 48, 123, 124, 125, 126].contains(keyCode) {
+                    suppressedKeyCodes.insert(keyCode)
+                    return (true, .searchKey(keyCode, shift: flags.contains(.maskShift)))
+                }
+                if keyCode == trigger || keyCode == 48 {
+                    suppressedKeyCodes.insert(keyCode)
+                    return (true, reverse ? .previous : .next)
                 }
 
                 switch keyCode {
                 case 53: // kVK_Escape
+                    searching = false
                     activeModifierFlagsRawValue = nil
                     previousShiftDown = false
                     activePeekKeyCode = nil
                     suppressedKeyCodes.insert(keyCode)
                     return (true, .cancel)
                 case 36, 76: // kVK_Return, kVK_ANSI_KeypadEnter
+                    searching = false
                     activeModifierFlagsRawValue = nil
                     previousShiftDown = false
                     activePeekKeyCode = nil
@@ -124,25 +157,6 @@ public struct HotkeyEventRouter: Sendable, Equatable {
                 case 126: // Up
                     suppressedKeyCodes.insert(keyCode)
                     return (true, .navigate(.up))
-                case 13: // kVK_ANSI_W
-                    suppressedKeyCodes.insert(keyCode)
-                    return (true, isAutorepeat ? nil : .quickAction(.closeWindow))
-                case 12: // kVK_ANSI_Q
-                    suppressedKeyCodes.insert(keyCode)
-                    return (true, isAutorepeat ? nil : .quickAction(.quitApp))
-                case 4: // kVK_ANSI_H
-                    suppressedKeyCodes.insert(keyCode)
-                    return (true, isAutorepeat ? nil : .quickAction(.toggleHideApp))
-                case 46: // kVK_ANSI_M
-                    suppressedKeyCodes.insert(keyCode)
-                    return (true, isAutorepeat ? nil : .quickAction(.toggleMinimizeWindow))
-                case 14, 50, 49: // kVK_ANSI_E, kVK_ANSI_Grave (`), kVK_Space (hold to Peek)
-                    suppressedKeyCodes.insert(keyCode)
-                    if isAutorepeat {
-                        return (true, nil)
-                    }
-                    activePeekKeyCode = keyCode
-                    return (true, .quickAction(.showPeek))
                 case 18: // kVK_ANSI_1
                     suppressedKeyCodes.insert(keyCode)
                     return (true, isAutorepeat ? nil : .quickAction(.jumpToIndex(0)))
@@ -171,7 +185,24 @@ public struct HotkeyEventRouter: Sendable, Equatable {
                     suppressedKeyCodes.insert(keyCode)
                     return (true, isAutorepeat ? nil : .quickAction(.jumpToIndex(8)))
                 default:
-                    return (false, nil)
+                    let action = (keyCode == 50 || keyCode == 49) ? ActionKey.peek :
+                        ActionKey.allCases.first { options.key($0) == keyCode }
+                    guard let action else { return (false, nil) }
+                    suppressedKeyCodes.insert(keyCode)
+                    if isAutorepeat { return (true, nil) }
+                    switch action {
+                    case .search:
+                        searching = true
+                        return (true, .search)
+                    case .pin: return (true, .quickAction(.togglePin))
+                    case .close: return (true, .quickAction(.closeWindow))
+                    case .quit: return (true, .quickAction(.quitApp))
+                    case .hide: return (true, .quickAction(.toggleHideApp))
+                    case .minimize: return (true, .quickAction(.toggleMinimizeWindow))
+                    case .peek:
+                        activePeekKeyCode = keyCode
+                        return (true, .quickAction(.showPeek))
+                    }
                 }
             }
         }
@@ -179,10 +210,15 @@ public struct HotkeyEventRouter: Sendable, Equatable {
         if let matched = bindings.first(where: {
             $0.keyCode == keyCode && CGEventFlags(rawValue: $0.modifierFlagsRawValue) == currentModifiers
         }) {
+            trigger = keyCode
+            searching = false
             activeModifierFlagsRawValue = matched.modifierFlagsRawValue
             previousShiftDown = flags.contains(.maskShift)
             suppressedKeyCodes.insert(keyCode)
-            return (true, .next)
+            if let profile = options.profiles.first(where: { $0.binding == matched }) {
+                return (true, .startProfile(profile.filter, reverse: reverse))
+            }
+            return (true, reverse ? .previous : .next)
         }
 
         return (false, nil)
@@ -235,6 +271,21 @@ public final class HotkeyEngine: @unchecked Sendable {
 
     deinit {
         stop()
+    }
+
+    func configure(_ config: SwitcherConfig) {
+        routerLock.withLock {
+            $0.updateBindings(config.activeHotkeys)
+            $0.options = config.options
+        }
+    }
+
+    func setRecording(_ enabled: Bool) {
+        routerLock.withLock { $0.recording = enabled }
+    }
+
+    func setPassThrough(_ enabled: Bool) {
+        routerLock.withLock { $0.passThrough = enabled }
     }
 
     public func updateBinding(_ binding: HotkeyBinding) {
@@ -357,7 +408,11 @@ public final class HotkeyEngine: @unchecked Sendable {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             let hadSession = routerLock.withLock { router in
                 let active = router.isSessionActive
-                router = HotkeyEventRouter(bindings: router.bindings)
+                var reset = HotkeyEventRouter(bindings: router.bindings)
+                reset.options = router.options
+                reset.recording = router.recording
+                reset.passThrough = router.passThrough
+                router = reset
                 return active
             }
             if hadSession { onAction(.cancel) }

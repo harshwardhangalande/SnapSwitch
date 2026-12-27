@@ -6,6 +6,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
     private weak var controller: SnapSwitchController?
     var onAppIconStyleChanged: (() -> Void)?
 
+    private var switchingOptions: SwitchingOptionsWindow?
     private let axStatusLabel = NSTextField(labelWithString: "")
     private let axButton = NSButton(title: "Open Settings", target: nil, action: nil)
     private let srStatusLabel = NSTextField(labelWithString: "")
@@ -58,6 +59,12 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    @objc func showSwitchingOptions() {
+        guard let controller else { return }
+        if switchingOptions == nil { switchingOptions = SwitchingOptionsWindow(controller: controller) }
+        switchingOptions?.show()
     }
 
     func showWindowAndFocus() {
@@ -266,7 +273,8 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
 
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let footerRow = NSStackView(views: [diagnosticLabel, spacer, copyBtn])
+        let optionsButton = NSButton(title: "Switching Options…", target: self, action: #selector(showSwitchingOptions))
+        let footerRow = NSStackView(views: [diagnosticLabel, spacer, optionsButton, copyBtn])
         footerRow.orientation = .horizontal
         footerRow.alignment = .centerY
         footerRow.spacing = 12
@@ -444,6 +452,7 @@ final class SettingsWindowController: NSWindowController, NSTextFieldDelegate {
         )
 
         controller.updateConfig(next)
+        guard controller.config == next else { syncFromConfig(); return }
         if next.appIconStyle != previousIconStyle {
             onAppIconStyleChanged?()
         }

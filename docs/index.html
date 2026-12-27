@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SnapSwitch — Instant Window Switching for macOS</title>
-  <meta name="description" content="SnapSwitch v1.0.1 for Apple Silicon Macs. Switch individual windows across Spaces with Command-Tab, preview them with Peek and protect sensitive previews in Meeting Mode.">
+  <title>SnapSwitch v1.1.0 — Instant window switching for macOS</title>
+  <meta name="description" content="SnapSwitch v1.1.0 for Apple Silicon Macs. Pin apps and windows to number keys, search by title and switch across Spaces with Command-Tab. Download the DMG or ZIP for macOS 15 and later.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -590,6 +590,36 @@
       background: #7A869A;
     }
 
+    .num-badge.pinned { background: var(--cobalt); }
+    .key-btn[aria-pressed="true"], .key-btn[aria-expanded="true"] { background: var(--cobalt); }
+    #demoSearch {
+      display: block;
+      width: 100%;
+      margin-bottom: 14px;
+      font: inherit;
+      color: white;
+      background: var(--hud-elevated);
+      border: 1px solid var(--hud-border);
+      border-radius: 8px;
+      padding: 8px 12px;
+    }
+    #demoSearch[hidden] { display: none; }
+    #demoSearch::placeholder { color: var(--hud-muted); }
+    .hud-card { min-width: 0; }
+    .peek-overlay { overflow-y: auto; }
+    .peek-head, .peek-title-wrap { flex-wrap: wrap; }
+    .split-grid + .split-grid { margin-top: 16px; }
+    .feature-list code { color: #124aca; white-space: nowrap; }
+    .section-intro a, .footnote a { color: var(--cobalt); }
+    section { scroll-margin-top: 60px; }
+    @media (max-width: 600px) {
+      .nav-inner { height: auto; flex-wrap: wrap; padding-block: 12px; gap: 8px; }
+      nav { width: 100%; justify-content: space-between; }
+      .container { padding-inline: 16px; }
+      .demo-shell, .split-col { padding: 16px; }
+      section { scroll-margin-top: 96px; }
+    }
+
     /* Install Block */
     .install-panel {
       background: var(--surface);
@@ -650,8 +680,8 @@
         SnapSwitch
       </a>
       <nav aria-label="Primary">
+        <a href="#features">What’s new</a>
         <a href="#comparison">Comparison</a>
-        <a href="#features">Features</a>
         <a href="#build">Build</a>
         <a href="https://github.com/harshwardhangalande/SnapSwitch" rel="noopener">GitHub</a>
       </nav>
@@ -662,25 +692,27 @@
     <section class="hero" style="border-top: none;">
       <div class="container">
         <div class="hero-copy">
-          <h1>Instant window switching for macOS, without the Space-switch slide.</h1>
-          <p class="hero-lead">Tap Command-Tab to return to your last window. Hold it to browse windows across desktops and full-screen apps. Meeting Mode hides sensitive titles and blurs previews while you present.</p>
+          <h1>Switch windows across Mac desktops in a snap.</h1>
+          <p class="hero-lead">Tap ⌘ Tab to return to your last window without waiting for the desktop slide. Hold ⌘ and press a pinned number to jump straight to a favorite, or press / to search by name.</p>
           <div class="actions">
-            <a class="btn btn-primary" href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.0.1/SnapSwitch-1.0.1-arm64.dmg" rel="noopener">Download v1.0.1 DMG</a>
-            <a class="btn btn-secondary" href="#comparison">Compare with AltTab</a>
+            <a class="btn btn-primary" href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.0/SnapSwitch-1.1.0-arm64.dmg" rel="noopener">Download v1.1.0 DMG</a>
+            <a class="btn btn-secondary" href="#features">What’s new in v1.1</a>
           </div>
-          <p class="download-info">Apple Silicon · macOS 15 or later · Ad-hoc signed, not notarized<br>
-            <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.0.1/SnapSwitch-1.0.1-arm64.zip">Download ZIP</a> ·
-            <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/tag/v1.0.1">Release notes</a> ·
-            <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.0.1/SHA256SUMS.txt">SHA-256 checksums</a>
+          <p class="download-info">Apple Silicon · macOS 15 or later · Ad hoc signature · No Apple notarization<br>
+            <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.0/SnapSwitch-1.1.0-arm64.zip">Download ZIP</a> ·
+            <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/tag/v1.1.0">Release notes</a> ·
+            <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.0/SHA256SUMS.txt">SHA-256 checksums</a>
           </p>
         </div>
 
         <div class="demo-shell" id="switcherDemo" tabindex="0" aria-label="Interactive SnapSwitch switcher preview">
           <div class="demo-bar">
-            <span>Interactive preview — click a card or try the keys while focused</span>
+            <span>Try it here · Select a window, then pin it or search</span>
             <div class="demo-controls">
               <button class="key-btn" type="button" data-action="next">Tab</button>
               <button class="key-btn" type="button" data-action="prev">Shift</button>
+              <button class="key-btn" type="button" data-action="pin" aria-pressed="false">P Pin</button>
+              <button class="key-btn" type="button" data-action="search" aria-expanded="false" aria-controls="demoSearch">/ Search</button>
               <button class="key-btn" type="button" data-action="peek">E Peek</button>
               <button class="key-btn" type="button" data-action="hide">H Hide</button>
               <button class="key-btn" type="button" data-action="min">M Min</button>
@@ -689,6 +721,7 @@
             </div>
           </div>
 
+          <input id="demoSearch" type="search" maxlength="128" aria-label="Search demo windows" placeholder="Try @finder, #2 or /full" autocomplete="off" hidden>
           <div class="demo-grid" id="demoGrid" role="listbox" aria-label="Simulated open windows"></div>
 
           <div class="peek-overlay" id="peekOverlay" hidden>
@@ -707,10 +740,92 @@
           </div>
 
           <div class="demo-status">
-            <span id="demoStatus">Selected: Zed — SnapSwitch.swift</span>
-            <span>Keys 1–6 jump directly</span>
+            <span id="demoStatus" role="status"></span>
+            <span id="demoHint">Press 1–9 to jump</span>
           </div>
         </div>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="container">
+        <div class="section-intro">
+          <h2>What’s new in v1.1.0</h2>
+          <p>Open <strong>SnapSwitch → Switching Options…</strong> from the menu bar. Your existing preferences carry over, including the default 120 ms delay before the switcher appears.</p>
+        </div>
+        <div class="split-grid">
+          <div class="split-col">
+            <div class="tier-head">
+              <h3>Snap Pins</h3>
+            </div>
+            <p class="tier-summary">Give your most-used windows a permanent number.</p>
+            <ul class="feature-list">
+              <li>Press <code>P</code> to pin or unpin the selected window. Hold the switcher modifier and press <code>1–9</code> to jump. Blue badges mark pins in the demo.</li>
+              <li>Drag numbers to swap slots. Add a nickname or let an app pin launch a closed app.</li>
+              <li>App pins follow the most recent matching window. After a restart, a window pin needs a unique match for its original title. Missing pins keep their numbers.</li>
+            </ul>
+          </div>
+          <div class="split-col">
+            <div class="tier-head">
+              <h3>Window search</h3>
+            </div>
+            <p class="tier-summary">Press <code>/</code> and type a few letters.</p>
+            <ul class="feature-list">
+              <li>Find an app, document title or nickname with fuzzy matching. Try <code>@finder #2</code> in the demo.</li>
+              <li>Combine an app or desktop with <code>/min</code>, <code>/hidden</code> or <code>/full</code> to narrow the results.</li>
+              <li>Use Tab or the arrows to select a match. Release the modifier to switch. Esc leaves search. Protected titles and nicknames stay out of search in Meeting Mode.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="split-grid">
+          <div class="split-col">
+            <div class="tier-head">
+              <h3>Shortcut profiles</h3>
+            </div>
+            <p class="tier-summary">Choose which windows each shortcut opens.</p>
+            <ul class="feature-list">
+              <li>Record shortcuts for all windows, the current Space, the active display, the current app or your pins.</li>
+              <li>Go back with Shift alone or Shift + Tab. Remap the keys for close, quit, hide, minimize, pin, search and Peek.</li>
+              <li>SnapSwitch flags duplicate bindings and reserved keys. Check shortcuts in other apps separately.</li>
+            </ul>
+          </div>
+          <div class="split-col">
+            <div class="tier-head">
+              <h3>App rules</h3>
+            </div>
+            <p class="tier-summary">Decide how each app behaves in the switcher.</p>
+            <ul class="feature-list">
+              <li>Show individual windows, group them together, keep only the most recent window or exclude the app entirely.</li>
+              <li>Skip an app on quick taps while keeping it available when you hold the shortcut. Turn off thumbnail and Peek capture per app.</li>
+              <li>Pass shortcuts through to a game, virtual machine or remote desktop whenever it’s active or only in full screen.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="split-grid">
+          <div class="split-col">
+            <div class="tier-head">
+              <h3>Adaptive previews</h3>
+            </div>
+            <p class="tier-summary">Make more room for the windows you care about.</p>
+            <ul class="feature-list">
+              <li>Choose adaptive sizing for larger previews with fewer windows and smaller cards on busy desktops.</li>
+              <li>Set a base preview height of 80–200 points and show one to six rows. Scroll to reach the rest.</li>
+              <li>Nearby previews load first. Keep the original grid or use Icons + Titles without Screen Recording.</li>
+            </ul>
+          </div>
+          <div class="split-col">
+            <div class="tier-head">
+              <h3>Switching diagnostics</h3>
+            </div>
+            <p class="tier-summary">See how quickly your Mac confirms focus.</p>
+            <ul class="feature-list">
+              <li>Open Settings → Copy Diagnostics for median and 95th percentile timings from modifier release to confirmed focus across up to 100 successful switches.</li>
+              <li>Check the last activation and see whether macOS handled a fallback. Native switching can still show the desktop animation.</li>
+              <li>Diagnostics omit app names and window titles. Developers can run the 10, 30 and 60 window benchmarks from the <a href="https://github.com/harshwardhangalande/SnapSwitch#3-diagnostic-probe-cli--tests">README</a>.</li>
+            </ul>
+          </div>
+        </div>
+        <p class="footnote">Meeting Mode hides matching titles and blurs previews, including Peek. Before presenting, switch it on manually if sharing goes undetected. It protects the switcher only.</p>
       </div>
     </section>
 
@@ -748,12 +863,12 @@
               </tr>
               <tr>
                 <td>Backward step</td>
-                <td class="col-snap">Tap Shift alone while holding the modifier</td>
+                <td class="col-snap">Shift alone by default, with optional Shift + Tab</td>
                 <td>Configurable previous-window shortcut</td>
               </tr>
               <tr>
                 <td>Direct jump badges</td>
-                <td class="col-snap">Subtle 1–9 corner badges on cards and rows</td>
+                <td class="col-snap">Pin apps and windows to 1–9. Free numbers follow recent use.</td>
                 <td>Configurable shortcuts</td>
               </tr>
               <tr>
@@ -763,7 +878,7 @@
               </tr>
               <tr>
                 <td>In-switcher actions</td>
-                <td class="col-snap">W close, Q quit, H hide/unhide, M minimize with fullscreen beep</td>
+                <td class="col-snap">Remap close, quit, hide, minimize, Peek, pin and search</td>
                 <td>Built-in</td>
               </tr>
               <tr>
@@ -773,7 +888,7 @@
               </tr>
               <tr>
                 <td>Maturity &amp; OS reach</td>
-                <td class="col-snap">v1.0.1 (macOS 15+, Apple Silicon arm64)</td>
+                <td class="col-snap">v1.1.0 (macOS 15+, Apple Silicon arm64)</td>
                 <td>Very mature, extensive localization and older macOS support</td>
               </tr>
             </tbody>
@@ -783,47 +898,13 @@
       </div>
     </section>
 
-    <section id="features">
-      <div class="container">
-        <div class="section-intro">
-          <h2>What's included in v1.0.1</h2>
-          <p>Quick taps now use the cached window order. SnapSwitch checks that the selected window receives focus and tries native switching if an instant jump fails.</p>
-        </div>
-
-        <div class="split-grid">
-          <div class="split-col">
-            <div class="tier-head">
-              <h3>Switching &amp; Navigation</h3>
-              <span class="tier-tag">Built-in</span>
-            </div>
-            <p class="tier-summary">Jump between desktops and full-screen windows with one hand.</p>
-            <ul class="feature-list">
-              <li>Instant Space jumps with native fallback when needed</li>
-              <li>HID-level Command-Tab override plus optional Option-Tab and Control-Tab</li>
-              <li>Frosted-glass live thumbnail grid, Icons + Titles mode, and 120 ms silent quick-tap</li>
-              <li>2D arrow navigation and single-finger Shift backward stepping</li>
-            </ul>
-          </div>
-
-          <div class="split-col">
-            <div class="tier-head">
-              <h3>Actions &amp; Privacy</h3>
-              <span class="tier-tag">Built-in</span>
-            </div>
-            <p class="tier-summary">Manage windows and choose which previews to protect.</p>
-            <ul class="feature-list">
-              <li>Quick actions (W close, Q quit, H hide, M minimize) with fullscreen alert beep</li>
-              <li>Direct 1–9 corner jump badges on cards and rows</li>
-              <li>High-resolution Peek preview with spring zoom animation (E, backtick, or Space)</li>
-              <li>Meeting Mode masks matching titles and previews. Turn it on manually before presenting if sharing goes undetected.</li>
-            </ul>
-          </div>
-        </div>
-      </div>
-    </section>
-
     <section id="build">
       <div class="container">
+        <div class="section-intro">
+          <h2>Install or upgrade</h2>
+          <p>Quit SnapSwitch, open the <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.0/SnapSwitch-1.1.0-arm64.dmg">v1.1.0 DMG</a> and drag SnapSwitch into Applications. Replace the old copy, eject the disk image and open SnapSwitch from Applications. The <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.0/SnapSwitch-1.1.0-arm64.zip">ZIP</a> contains the same app.</p>
+          <p style="margin-top: 12px">Grant Accessibility for switching and Screen Recording for optional previews. Check permissions again after upgrading. Apple hasn’t notarized this build, so macOS may block first launch. Check the <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.0/SHA256SUMS.txt">SHA-256 checksums</a> before opening it.</p>
+        </div>
         <div class="section-intro">
           <h2>Build and run locally</h2>
           <p>Requires macOS 15+ and Swift 6 command line tools. Run the dev certificate script once so Accessibility and Screen Recording permissions stay attached across rebuilds.</p>
@@ -834,7 +915,7 @@
 cd SnapSwitch
 ./scripts/setup-dev-cert.sh
 ./scripts/build-app.sh --release
-open dist/SnapSwitch.app</pre>
+open dist/Release.noindex/SnapSwitch.app</pre>
           <button class="btn btn-secondary" type="button" id="copyBtn">Copy commands</button>
         </div>
       </div>
@@ -851,15 +932,17 @@ open dist/SnapSwitch.app</pre>
   <script>
     (() => {
       const initialWindows = [
-        { id: 1, app: "iTerm2", title: "zsh — build-app.sh", space: "Desktop 1", fullScreen: false, color: "#22C55E", note: "Build complete in 11.4s. 41 tests in 7 suites passed." },
+        { id: 1, app: "iTerm2", title: "zsh — build-app.sh", space: "Desktop 1", fullScreen: false, color: "#22C55E", note: "SnapSwitch 1.1.0 • Build complete." },
         { id: 2, app: "Zed", title: "SnapSwitch.swift", space: "Full Screen", fullScreen: true, color: "#3B82F6", note: "Editing HotkeyEventRouter.swift — Shift-only reverse active." },
         { id: 3, app: "Brave", title: "GitHub — SnapSwitch", space: "Full Screen", fullScreen: true, color: "#F97316", note: "Repository overview, Actions checks, and GitHub Pages settings." },
-        { id: 4, app: "TickTick", title: "Today", space: "Full Screen", fullScreen: true, color: "#38BDF8", note: "Review Peek zoom animation and ship SnapSwitch v1.0.1." },
-        { id: 5, app: "Finder", title: "Downloads", space: "Desktop 1", fullScreen: false, color: "#60A5FA", note: "Recent archives and exported DMG images." },
+        { id: 4, app: "TickTick", title: "Today", space: "Full Screen", fullScreen: true, color: "#38BDF8", note: "Review Peek zoom animation and ship SnapSwitch v1.1.0." },
+        { id: 5, app: "Finder", title: "Downloads", space: "Desktop 2", fullScreen: false, color: "#60A5FA", note: "Recent archives and exported DMG images." },
         { id: 6, app: "SnapSwitch", title: "SnapSwitch Settings", space: "Desktop 1", fullScreen: false, color: "#A78BFA", note: "Accessibility granted, Start at Login enabled, Cmd-Tab active." }
       ];
 
-      let windows = initialWindows.map((w) => ({ ...w, hidden: false, minimized: false }));
+      let openWindows = initialWindows.map(w => ({ ...w }));
+      let windows = openWindows;
+      const pins = new Map();
       let selected = 1;
       let peeking = false;
 
@@ -871,6 +954,57 @@ open dist/SnapSwitch.app</pre>
       const peekTitle = document.getElementById("peekTitle");
       const peekBadge = document.getElementById("peekBadge");
       const peekDesc = document.getElementById("peekDescription");
+
+      const search = document.getElementById("demoSearch");
+      const pinBtn = demoEl.querySelector('[data-action="pin"]');
+      const searchBtn = demoEl.querySelector('[data-action="search"]');
+
+      function digits() {
+        const free = [1,2,3,4,5,6,7,8,9].filter(n => !pins.has(n));
+        return openWindows.map(win => [...pins].find(([, id]) => win.id === id)?.[0] ?? free.shift());
+      }
+
+      function matchScore(win, term) {
+        if (term === "/full") return win.fullScreen ? 1 : 0;
+        if (term === "/min") return win.minimized ? 1 : 0;
+        if (term === "/hidden") return win.hidden ? 1 : 0;
+        if (/^#\d+$/.test(term)) return win.space === "Desktop " + term.slice(1) ? 1 : 0;
+        const appOnly = term.startsWith("@");
+        const q = appOnly ? term.slice(1) : term;
+        return Math.max(...(appOnly ? [win.app] : [win.app, win.title]).map(value => {
+          const text = value.toLowerCase();
+          if (text === q) return 8;
+          if (text.startsWith(q)) return 4;
+          if (text.includes(q)) return 2;
+          let start = 0;
+          for (const c of q) {
+            start = text.indexOf(c, start) + 1;
+            if (!start) return 0;
+          }
+          return 1;
+        }));
+      }
+
+      function filterWindows() {
+        const terms = search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+        windows = openWindows.map(win => {
+          const scores = terms.map(term => matchScore(win, term));
+          return {win, score: scores.includes(0) ? -1 : scores.reduce((a,b) => a+b, 0)};
+        }).filter(x => x.score >= 0).sort((a,b) => b.score - a.score).map(x => x.win);
+        selected = 0;
+        render();
+      }
+
+      function toggleSearch() {
+        peeking = false;
+        search.hidden = !search.hidden;
+        searchBtn.setAttribute("aria-expanded", String(!search.hidden));
+        searchBtn.textContent = search.hidden ? "/ Search" : "Esc Exit search";
+        search.value = "";
+        filterWindows();
+        (search.hidden ? demoEl : search).focus({preventScroll:true});
+      }
+      search.addEventListener("input", filterWindows);
 
       function updateStatus(msg) {
         statusEl.textContent = msg;
@@ -890,11 +1024,20 @@ open dist/SnapSwitch.app</pre>
       }
 
       function render(message) {
+        const restoreFocus = gridEl.contains(document.activeElement);
+        const numbers = digits();
+        const isPinned = [...pins.values()].includes(windows[selected]?.id);
+        pinBtn.setAttribute("aria-pressed", String(isPinned));
+        pinBtn.textContent = isPinned ? "P Unpin" : "P Pin";
+        pinBtn.disabled = !search.hidden || !windows.length;
+        document.getElementById("demoHint").textContent = search.hidden
+          ? "Press 1–9 to jump" : "↑ ↓ to select · Esc to exit search";
         gridEl.innerHTML = "";
         if (windows.length === 0) {
           peeking = false;
           renderPeek();
-          updateStatus("All demo windows closed. Click Reset to restore.");
+          updateStatus(openWindows.length ? "No matching windows. Try @finder or /full." : "All demo windows closed. Click Reset to restore.");
+          if (restoreFocus) demoEl.focus({preventScroll:true});
           return;
         }
         if (selected >= windows.length) selected = windows.length - 1;
@@ -907,6 +1050,9 @@ open dist/SnapSwitch.app</pre>
           card.setAttribute("role", "option");
           card.setAttribute("aria-selected", idx === selected ? "true" : "false");
 
+          const number = numbers[openWindows.indexOf(win)];
+          const pinned = pins.get(number) === win.id;
+          card.setAttribute("aria-label", [win.app, win.title, win.space, pinned ? "Pinned to " + number : ""].join(" "));
           const badgeChar = win.minimized ? "−" : (win.hidden ? "h" : (win.fullScreen ? "+" : ""));
           const badgeHtml = badgeChar ? `<span class="hud-state">${badgeChar}</span>` : "";
 
@@ -926,7 +1072,7 @@ open dist/SnapSwitch.app</pre>
                   <div class="mock-line med"></div>
                 </div>
               </div>
-              <span class="num-badge">${idx + 1}</span>
+              ${search.hidden ? '<span class="num-badge' + (pinned ? ' pinned' : '') + '">' + number + '</span>' : ''}
             </div>
           `;
 
@@ -938,32 +1084,49 @@ open dist/SnapSwitch.app</pre>
         });
 
         renderPeek();
+        if (restoreFocus) gridEl.children[selected].focus({preventScroll:true});
         const active = windows[selected];
         updateStatus(message || `Selected: ${active.app} — ${active.title}`);
       }
 
       function act(type) {
         if (type === "reset") {
-          windows = initialWindows.map((w) => ({ ...w, hidden: false, minimized: false }));
+          pins.clear();
+          if (!search.hidden) toggleSearch();
+          openWindows = initialWindows.map(w => ({ ...w }));
+          windows = openWindows;
           selected = 1;
           peeking = false;
           render("Reset demo windows.");
           return;
         }
+        if (type === "search") { toggleSearch(); return; }
         if (windows.length === 0) return;
 
         const current = windows[selected];
-        if (type === "next") {
+        if (type === "pin" && search.hidden) {
+          const slot = [...pins].find(([, id]) => id === current.id)?.[0];
+          if (slot) {
+            pins.delete(slot);
+            render("Unpinned " + current.app);
+          } else {
+            const free = [1,2,3,4,5,6,7,8,9].find(n => !pins.has(n));
+            pins.set(free, current.id);
+            render(current.app + " pinned to " + free);
+          }
+        } else if (type === "next") {
           selected = (selected + 1) % windows.length;
           render();
         } else if (type === "prev") {
           selected = (selected - 1 + windows.length) % windows.length;
-          render("Stepped back via Shift");
+          render();
         } else if (type === "peek") {
           peeking = !peeking;
           render(peeking ? `Peeking at ${current.app}` : "Closed Peek");
         } else if (type === "close") {
+          openWindows = openWindows.filter(w => w !== current);
           windows.splice(selected, 1);
+          selected = Math.max(0, Math.min(selected, windows.length - 1));
           render(`Closed ${current.app} — ${current.title}`);
         } else if (type === "hide") {
           if (current.fullScreen && !current.hidden) {
@@ -989,10 +1152,30 @@ open dist/SnapSwitch.app</pre>
       demoEl.addEventListener("keydown", (event) => {
         if (event.metaKey || event.ctrlKey || event.altKey) return;
         const k = event.key;
-        if (k === "Tab" || k === "ArrowRight") {
+        if (k === "Escape" && !peeking && !search.hidden) {
+          event.preventDefault();
+          toggleSearch();
+          return;
+        }
+        if (k === "Tab") return; // Keep browser focus navigation available.
+        if (event.target === search) {
+          if (k === "ArrowDown" || k === "ArrowUp") {
+            event.preventDefault();
+            act(k === "ArrowDown" ? "next" : "prev");
+          }
+          return;
+        }
+        if (k === " " && event.target.tagName === "BUTTON") return;
+        if (k === "/" && search.hidden) {
+          event.preventDefault();
+          act("search");
+        } else if ((k === "p" || k === "P") && !event.repeat) {
+          event.preventDefault();
+          act("pin");
+        } else if (k === "ArrowRight" || k === "ArrowDown") {
           event.preventDefault();
           act("next");
-        } else if (k === "Shift" || k === "ArrowLeft") {
+        } else if (k === "ArrowUp" || k === "ArrowLeft") {
           event.preventDefault();
           act("prev");
         } else if (k === "e" || k === "E" || k === "`" || k === " ") {
@@ -1012,8 +1195,9 @@ open dist/SnapSwitch.app</pre>
           event.preventDefault();
           act("min");
         } else if (/^[1-9]$/.test(k)) {
-          const target = Number(k) - 1;
-          if (target < windows.length) {
+          if (!search.hidden) return;
+          const target = digits().indexOf(Number(k));
+          if (target >= 0 && target < windows.length) {
             event.preventDefault();
             selected = target;
             peeking = false;

@@ -2,11 +2,26 @@
 
 Source-available, clean-room **Swift 6 + AppKit** window switcher for macOS built for instant Windows-style switching — without macOS's slow Space-switching slide animation.
 
-- **Download (macOS 15+, Apple Silicon):** [Latest Release (`v1.0.1`)](https://github.com/harshwardhangalande/SnapSwitch/releases/latest)
+- **Download (macOS 15+, Apple Silicon):** [Latest Release (`v1.1.0`)](https://github.com/harshwardhangalande/SnapSwitch/releases/latest)
 - [Visit the SnapSwitch website and try the interactive demo](https://harshwardhangalande.github.io/SnapSwitch/)
 - **License:** All Rights Reserved — Source-Available ([LICENSE](LICENSE)). Personal local builds only; redistribution is not permitted. Zero GPL-3.0 code; permissive attributions live in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-## What’s new in v1.0.1
+## What’s new in v1.1.0
+
+Open **SnapSwitch → Switching Options…** from the menu bar or Settings. Older preferences load automatically. The default shortcuts, preview size and quick-tap delay stay the same.
+
+| Feature | How to use it |
+| --- | --- |
+| Snap Pins | While holding the switcher modifier, press `P` to pin or unpin the selected window. Press `1`–`9` to jump. Accent badges mark reserved numbers. Drag numbers in **Pins** to swap slots, set a nickname or assign an app. Enable **Launch** for an app to open it when closed. |
+| Search | Hold the modifier, press `/` and type part of a title, document name, app or nickname. Fuzzy matching works with skipped letters. Combine terms like `@notes #2 budget`. Filters include `/min`, `/hidden` and `/full`. Enter filters after opening search. Use arrows or Tab to move, release to switch, or press Esc once to leave search and again to cancel. |
+| Shortcuts | Record additional shortcuts for all windows, the current Space, active display, current app or pins. Choose Shift alone or Shift+Tab for reverse switching. Remap actions in **Shortcuts**. Conflict checks cover SnapSwitch bindings and reserved navigation keys. Check macOS and other apps separately. |
+| App Rules | Keep windows together, show just the most recent one, exclude an app, skip it on quick taps or disable previews and Peek. Pass shortcuts through while an app is active or only in full screen. |
+| Previews | Turn on adaptive sizing or choose a base height from 80 to 200 points and one to six visible rows. Extra rows scroll. Previews nearest the selection load first. |
+| Timing | Use **Settings → Copy Diagnostics** to see median and 95th percentile times from modifier release to confirmed focus. |
+
+App pins follow the most recently used matching window. A window pin follows a live window as its title changes. After relaunch it needs a unique match for the original title. An unavailable pin keeps its number. SnapSwitch stores a title hash for matching. Nicknames are saved as entered. Protected titles and nicknames are excluded from search while Privacy Blur is active. Search terms stay in memory during switching.
+
+## Switching and privacy
 
 Quick taps use the cached window order and validate the selected process and window before activation. Holding the shortcut still shows the same switcher. An instant jump must reach its intended display and Space. If it fails, SnapSwitch attempts native activation. Copy Diagnostics reports focus confirmation and recovery status without window titles or app names.
 
@@ -20,7 +35,7 @@ On first launch, use the existing Settings window to grant Accessibility. SnapSw
 - **Native `⌘Tab` Override (`HID` Tap):** Intercepts `⌘Tab` ahead of Dock via `.cghidEventTap`, with optional `⌥Tab` / `⌃Tab` support and untouched regular `⌘` shortcuts.
 - **AltTab-Style Frosted HUD + Silent Quick-Tap:** Live window thumbnails via compositor-first `SLSHWCaptureWindowList` with coalesced `SCScreenshotManager` fallback, variable-aspect rows, Space/state badges, `Icons + Titles` mode, and a `120 ms` silent quick-tap grace delay.
 - **One-Handed Controls:**
-  - `Tab` steps forward; **`Shift` alone** steps backward (not `Shift+Tab`).
+  - `Tab` steps forward; **`Shift` alone** steps backward by default. Choose `Shift+Tab` in Switching Options.
   - `↑↓←→` 2D directional navigation across rows.
   - **`W`** close window, **`Q`** quit app, **`H`** toggle hide/unhide, **`M`** toggle minimize/unminimize (plays the macOS alert beep when macOS disallows an action on native fullscreen Spaces).
   - **`1`–`9`** direct jump via subtle corner badges.
@@ -37,8 +52,8 @@ Both apps solve macOS window switching well. **AltTab** (`alt-tab-macos`) is a m
 | Tech stack | Swift 6 + programmatic AppKit | Swift + AppKit |
 | Instant Space jump (no slide animation) | Built-in (macOS 27 IOHID + legacy fallback) | [Skipping Space animations is an open request](https://github.com/lwouis/alt-tab-macos/issues/5555) |
 | Global `⌘Tab` override | `HID`-level event tap (`⌘Tab`, optional `⌥Tab` / `⌃Tab`) | Supported |
-| Backward step | **`Shift` alone** while holding modifier | Configurable previous-window shortcut |
-| Direct number jump (`1`–`9`) | Built-in with corner badges | Configurable shortcuts |
+| Backward step | **`Shift` alone** or `Shift+Tab` | Configurable previous-window shortcut |
+| Direct number jump (`1`–`9`) | Stable pins and automatic number badges | Configurable shortcuts |
 | High-res window Peek (hold `E` / `` ` `` / `Space`) | Built-in (`1440 px` floating panel) | [Full-size preview of the selected window](https://alt-tab.app/features) |
 | In-switcher actions (`W` / `Q` / `H` / `M`) | Built-in with fullscreen validation & beep | Built-in |
 | Start at Login | Built-in (`SMAppService.mainApp`) | Built-in |
@@ -55,8 +70,8 @@ Both apps solve macOS window switching well. **AltTab** (`alt-tab-macos`) is a m
 
 ## Quick Start
 
-### Option A: Download Release (`v1.0.1`, Apple Silicon)
-[Download the DMG](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.0.1/SnapSwitch-1.0.1-arm64.dmg) · [Download the ZIP](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.0.1/SnapSwitch-1.0.1-arm64.zip) · [SHA-256 checksums](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.0.1/SHA256SUMS.txt) · [Release notes](https://github.com/harshwardhangalande/SnapSwitch/releases/tag/v1.0.1)
+### Option A: Download Release (`v1.1.0`, Apple Silicon)
+[Download the DMG](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.0/SnapSwitch-1.1.0-arm64.dmg) · [Download the ZIP](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.0/SnapSwitch-1.1.0-arm64.zip) · [SHA-256 checksums](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.0/SHA256SUMS.txt) · [Release notes](https://github.com/harshwardhangalande/SnapSwitch/releases/tag/v1.1.0)
 
 1. Quit any running copy of SnapSwitch from the menu bar.
 2. Open the DMG and drag SnapSwitch to Applications, or unzip the archive and move the app there.
@@ -76,10 +91,10 @@ Ad-hoc signed (`-`) rebuilds change the binary hash (`cdhash`), causing macOS to
 ### 2. Build & Launch
 ```zsh
 ./scripts/build-app.sh --release
-pkill -x SnapSwitch; open dist/SnapSwitch.app
+pkill -x SnapSwitch; open dist/Release.noindex/SnapSwitch.app
 ```
 
-Debug builds use `dist/Development.noindex/SnapSwitch.app` and identify themselves as `1.0.1-dev` in diagnostics. To launch a debug build, use the dev loop script.
+Debug builds use `dist/Development.noindex/SnapSwitch.app` and identify themselves as `1.1.0-dev` in diagnostics. To launch a debug build, use the dev loop script.
 ```zsh
 ./scripts/run-dev.sh
 ```
@@ -94,10 +109,12 @@ swift run snapswitch-probe jump right
 swift test
 
 # Optional, read-only timing comparison with two or more windows open
-SNAPSWITCH_BENCHMARK=1 swift test -c release --filter quickTapMetadataBenchmark
+SNAPSWITCH_BENCHMARK=1 swift test -c release --no-parallel --filter Benchmark
 ```
 
-The benchmark compares the earlier stale-snapshot scan and layout against targeted window and Space validation. It prints timing statistics without window titles, takes no screenshots and does not change focus. Actual keyboard-to-focus latency also depends on macOS and the destination application.
+The metadata benchmark times a full scan and layout versus cached selection validation on open windows. The workload benchmark times selection, pin matching and search across 10, 30 and 60 synthetic windows. Both print timing statistics without titles, take no screenshots and leave focus unchanged.
+
+For real switches, **Settings → Copy Diagnostics** includes median and 95th percentile timing across up to 100 confirmed switches in the running process. Timing starts when the keyboard event tap receives the modifier release and ends after focus confirmation. Clicks, number jumps, cancelled operations and failed activations are excluded. Restart between scenarios to isolate samples. Check the last activation status for failures.
 
 ## Packaging & Notarization
 

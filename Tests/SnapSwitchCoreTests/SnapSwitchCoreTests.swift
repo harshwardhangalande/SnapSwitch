@@ -2,5 +2,5 @@ import Testing
 @testable import SnapSwitchCore
 
 @Test func coreVersionExists() {
-    #expect(SnapSwitchCoreInfo.version == "1.0.1")
+    #expect(SnapSwitchCoreInfo.version == "1.1.0")
 }
