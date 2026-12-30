@@ -463,20 +463,11 @@ section details p { margin-bottom: 20px; max-width: 85ch; }
 .paper { padding: var(--pad) 0; }
 .paper .label,.paper a:not(.btn) { color: #00614d; }
 .paper a:not(.btn):hover { color: #6034bf; }
+.panel h2 { text-wrap: balance; font-size: clamp(39px,4.6vw,70px); }
 .split { grid-template-columns: 36% 59%; margin-bottom: 32px; }
 .split h2+p,.panel h2+p { margin-top: 22px; font-size: 19px; }
 
-.metrics {
-  display: flex;
-  gap: 4px;
-  border: 1px solid #b6c8c5;
-  padding: 4px;
-  width: fit-content;
-  border-radius: 10px;
-  margin: 20px 0 12px;
-}
-.metrics button { font-size: 15px; padding: 8px 16px; border-radius: 6px; font-weight: 600; }
-.metrics [aria-pressed=true],#copyBtn { background: var(--ink); color: var(--cream); }
+#copyBtn { background: var(--ink); color: var(--cream); }
 .units,.footnote { font-size: 15px; color: #42575c; margin: 12px 0 20px; }
 
 .time-row {
@@ -497,7 +488,6 @@ section details p { margin-bottom: 20px; max-width: 85ch; }
 .track div { height: 28px; background: #00d16b; border-radius: 0 3px 3px 0; }
 .time-row:nth-child(2) .track div { background: #008490; }
 .time-row:nth-child(3) .track div { background: #8550ed; }
-.timing-note { margin-top: 20px; min-height: 4.6em; }
 .outcomes {
   align-items: start;
   grid-template-columns: 1fr 1fr;
@@ -505,10 +495,6 @@ section details p { margin-bottom: 20px; max-width: 85ch; }
   border-top: 1px solid var(--line);
   padding-top: 38px;
 }
-.table-wrap { overflow: auto; }
-table { border-collapse: collapse; min-width: 660px; width: 100%; font-size: 15px; }
-th,td { text-align: left; border-bottom: 1px solid var(--line); padding: 12px; }
-.col-snap { background: #ddfae6; }
 #build { padding-top: 0; }
 
 .install { grid-template-columns: 53% 42%; align-items: start; }
@@ -669,7 +655,6 @@ footer div>a:hover:not(.brand) { color: var(--green); }
   .feature-layout h2 { max-width: 12em; }
   .arrows { margin: 20px 0 0; }
   .split h2+p { max-width: 58ch; }
-  .timing-note { min-height: auto; }
 
   .install { gap: 42px; }
   footer .wrap { grid-template-columns: repeat(3,1fr); gap: 34px; }
@@ -708,7 +693,6 @@ footer div>a:hover:not(.brand) { color: var(--green); }
   .outcomes { grid-template-columns: 100%; gap: 32px; }
 
   .time-row { grid-template-columns: 105px 1fr 76px; font-size: 13px; }
-  .metrics button { font-size: 14px; padding: 8px; }
   .track div { height: 21px; }
   .panel { padding: 28px 22px; }
   .panel .actions { font-size: 15px; }
@@ -724,5 +708,5 @@ footer div>a:hover:not(.brand) { color: var(--green); }
 }
 
 @media(scripting:none) {
-  .demo,.arrows,.try,.metrics,.menu,#copyBtn { display: none; }
+  .demo,.arrows,.try,.menu,#copyBtn { display: none; }
 }

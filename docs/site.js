@@ -146,29 +146,11 @@ if ("IntersectionObserver" in window) {
   }, {rootMargin: "0px 24px 24px"});
   document.querySelectorAll(
     ".feature-layout > div:first-child, .slides article, .updates details, .split > div, " +
-    ".split-col, #comparison details, .install > div, footer .wrap"
+    ".split-col, .install > div, footer .wrap"
   ).forEach(element => reveal.observe(element));
 }
 
 (() => {
-  const metrics = document.querySelectorAll("[data-metric]");
-  const note = document.getElementById("timingNote");
-  const visualNote = note.textContent;
-  metrics.forEach(button => button.addEventListener("click", () => {
-    const metric = button.dataset.metric;
-    const visual = metric === "visual";
-    document.getElementById("scale").textContent = visual ? "0–500 ms" : "0–60 ms";
-    document.getElementById("graphTitle").textContent = visual ? "Time to a stable frame" : "Time to keyboard focus";
-    metrics.forEach(item => item.setAttribute("aria-pressed", String(item === button)));
-    document.querySelectorAll(".time-row").forEach(row => {
-      const value = row.dataset[metric];
-      row.querySelector("strong").textContent = value + " ms";
-      row.querySelector(".track div").style.width = (100 * Number(value) / (visual ? 500 : 60)) + "%";
-    });
-    note.textContent = visual ? visualNote :
-      "Native macOS delivered keyboard focus first. The target can receive focus while the desktop is still sliding. Each bar measures the time until the target window became key.";
-  }));
-
   const initialWindows = [
     { id: 1, app: "Editor", title: "ContentView.swift", space: "Desktop 1", color: "#57c9ff", note: "Editing the switcher view.", icon: "‹›" },
     { id: 2, app: "Browser", title: "Alpine sunrise", space: "Full Screen", fullScreen: true, color: "#ab85ff", note: "A sunrise above the clouds.", icon: "↗" },

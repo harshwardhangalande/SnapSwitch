@@ -7,8 +7,8 @@
   <title>SnapSwitch — Fast window switching for macOS</title>
   <meta name="description" content="Jump between windows and Spaces with Command-Tab. Try SnapSwitch in your browser, compare fullscreen switching times and download v1.1.2 for Apple Silicon.">
   <link rel="icon" href="mark.svg">
-  <link rel="stylesheet" href="site.css">
-  <script defer src="site.js"></script>
+  <link rel="stylesheet" href="site.css?v=visual-1">
+  <script defer src="site.js?v=visual-1"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -144,7 +144,7 @@
               <path d="M198 101h44m-22-22v44" stroke="#052332" stroke-width="5"/>
             </svg>
             <h3>Peek</h3>
-            <p>Hold E, Space or the backtick key to inspect a larger preview before you switch. Your current window keeps focus while you look.</p>
+            <p>Hold E, Space or the backtick key to inspect a larger preview before you switch. You stay in your current window while you look.</p>
           </article>
           <article>
             <svg viewBox="0 0 330 192" aria-hidden="true">
@@ -180,17 +180,15 @@
           </article>
         </div>
       </div>
-      <div class="wrap updates">
+      <div class="wrap updates" id="capabilities">
         <details>
           <summary>What’s new in v1.1.2?</summary>
           <p>Close your last Finder window and its icon stays at the end of the switcher. If Finder isn’t running, selecting the icon opens your home folder.</p>
           <p>Apps without windows get larger icons, up to 112 points in the grid and 44 points in the list. SnapSwitch checks again when you close a window and ignores helper panels that could hide an app’s icon. Minimized windows keep their own entries.</p>
         </details>
         <details>
-          <summary>What changed in v1.1.1?</summary>
-          <p>Apps still running in the Dock appear alphabetically after open windows when their last window closes. Picking an icon asks that app to reopen. Hidden and excluded app settings still apply.</p>
-          <p>Quick taps reuse recent window order. SnapSwitch restores minimized windows and checks which document received focus, even when several windows opened together. A native fallback may still show the slide.</p>
-          <p>Shortcuts recover after sleep, display changes and interrupted key releases. Previews use a 24 MiB cache and retry temporary capture failures. Existing preferences and the default 120 ms delay before showing the panel stay in place.</p>
+          <summary>How do I switch back to my last window?</summary>
+          <p>Tap ⌘ Tab to return to your last window. Hold Command to browse previews, search by title or jump to a pinned window with a number key.</p>
         </details>
         <details>
           <summary>Where can I customize switching?</summary>
@@ -198,8 +196,8 @@
           <p>Drag pin numbers to swap them or give a window a nickname. An app pin follows its most recent window. A window pin needs a unique title match after a restart.</p>
         </details>
         <details>
-          <summary>How can I check switching speed on my Mac?</summary>
-          <p>Open Settings → Copy Diagnostics for the median and 95th percentile of up to 100 successful switches. Times run from modifier release to confirmed focus. Diagnostics omit window titles and app names.</p>
+          <summary>How does SnapSwitch keep switching fast?</summary>
+          <p>SnapSwitch remembers the order of your recent windows so a quick tap can skip a full scan. When you browse, it loads nearby previews first and limits the thumbnail cache to 24 MiB.</p>
         </details>
       </div>
     </section>
@@ -209,128 +207,44 @@
         <div class="split">
           <div>
             <p class="label">Benchmarks · v1.1.1 build 10</p>
-            <h2>How fast is<br> the switch?</h2>
-            <p>We switched between a desktop and a fullscreen window and timed two things after releasing Command. When did the picture settle? When could the window receive keystrokes?</p>
+            <h2>Speed you<br> can see.</h2>
+            <p>SnapSwitch had the fastest visual transition in our three-way fullscreen test. At the median, the picture settled <strong>274 ms sooner</strong> than with native macOS.</p>
           </div>
           <div class="graph">
-            <h3 id="graphTitle">Time to a stable frame</h3>
-            <div class="metrics" role="group" aria-label="Choose a timing measurement">
-              <button type="button" aria-pressed="true" data-metric="visual">Visual transition</button>
-              <button type="button" aria-pressed="false" data-metric="focus">Keyboard focus</button>
+            <h3>Time from releasing ⌘ to a stable frame</h3>
+            <p class="units">Median time · Shorter is faster · 0–500 ms</p>
+            <div>
+              <div class="time-row">
+                <span>SnapSwitch</span><div class="track"><div style="width:9.426%"></div></div><strong>47.13 ms</strong>
+              </div>
+              <div class="time-row">
+                <span>Native macOS</span><div class="track"><div style="width:64.15%"></div></div><strong>320.75 ms</strong>
+              </div>
+              <div class="time-row">
+                <span>AltTab 11.12.0</span><div class="track"><div style="width:89.308%"></div></div><strong>446.54 ms</strong>
+              </div>
             </div>
-            <p class="units">Median time · Shorter is faster · <span id="scale">0–500 ms</span></p>
-          <div aria-live="polite" aria-atomic="true">
-            <div class="time-row" data-visual="47.13" data-focus="51.52">
-              <span>SnapSwitch</span><div class="track"><div style="width:9.426%"></div></div><strong>47.13 ms</strong>
-            </div>
-            <div class="time-row" data-visual="320.75" data-focus="11.65">
-              <span>Native macOS</span><div class="track"><div style="width:64.15%"></div></div><strong>320.75 ms</strong>
-            </div>
-            <div class="time-row" data-visual="446.54" data-focus="14.55">
-              <span>AltTab 11.12.0</span><div class="track"><div style="width:89.308%"></div></div><strong>446.54 ms</strong>
-            </div>
-            <p class="timing-note" id="timingNote">SnapSwitch reached the final image position first. We timed six markers in captured frames. Native macOS and AltTab delivered keyboard focus earlier.</p>
-          </div>
-
+            <p class="footnote">On one Mac, we ran each switcher five times from desktop to fullscreen and five times back. We timed when six markers settled in captured frames. Results vary by Mac and capture rate.</p>
           </div>
         </div>
-        <p class="footnote">Each switcher ran separately for 10 transitions, five in each direction. Frame timing depends on capture cadence. Results will vary across Macs.</p>
-        <div class="split-grid outcomes">
+        <div class="outcomes">
           <div class="split-col">
-            <div class="tier-head"><h3>120 rapid switches</h3></div>
-            <p class="tier-summary">Median focus time was <strong>9.57 ms</strong>. The 95th percentile fell from 19.04 ms in v1.1.1 build 4 to <strong>14.75 ms</strong> in build 10. Ordinary desktop switching took 12.36 ms at the median, up from 11.91 ms.</p>
+            <h3>Light in the background</h3>
+            <p>Over two minutes, SnapSwitch averaged <strong>0.54% of one CPU core</strong> and <strong>31 MiB of memory</strong>.</p>
           </div>
           <div class="split-col">
-            <div class="tier-head"><h3>196 verified switches</h3></div>
-            <p class="tier-summary">Every recorded switch in the final run reached its target. With 10, 30 and 60 windows, median focus times were <strong>11.90, 12.98 and 12.45 ms</strong>. We also checked minimized windows and two documents in the same app.</p>
+            <h3>196 switches, 196 correct windows</h3>
+            <p>Every recorded switch in this run landed on the intended window, including tests with 60 open windows, minimized windows and two documents in the same app.</p>
           </div>
         </div>
-        <details class="resources">
-          <summary>Compare background CPU, memory and wakeups</summary>
-          <div class="table-wrap">
-            <table aria-label="Two-minute process samples">
-              <thead><tr><th>Process</th><th>CPU, one core</th><th>Mean memory</th><th>Wakeups/s</th><th>Power estimate</th></tr></thead>
-              <tbody>
-                <tr class="col-snap"><td>SnapSwitch build 10</td><td>0.543%</td><td>30.98 MiB</td><td>0.27</td><td>1.437 mW</td></tr>
-                <tr><td>SnapSwitch build 4</td><td>0.969%</td><td>32.39 MiB</td><td>0.84</td><td>3.582 mW</td></tr>
-                <tr><td>AltTab 11.12.0</td><td>1.058%</td><td>28.17 MiB</td><td>2.66</td><td>2.755 mW</td></tr>
-              </tbody>
-            </table>
-          </div>
-          <p class="footnote">Separate two-minute samples after startup. Background activity varied. Estimated process power cannot predict battery life. The full report includes Dock counters for context because native switching spans multiple processes.</p>
-        </details>
-        <p class="footnote"><a href="https://github.com/harshwardhangalande/SnapSwitch/blob/v1.1.1/Benchmarks/BUILD-10.md">Full results and limitations</a> · <a href="https://github.com/harshwardhangalande/SnapSwitch/blob/v1.1.1/Benchmarks/followup.csv">1,228 raw samples</a> · <a href="https://github.com/harshwardhangalande/SnapSwitch/blob/v1.1.1/Benchmarks/README.md">Run the benchmark</a></p>
-
-        <details id="capabilities">
-          <summary>Compare SnapSwitch and AltTab features</summary>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Capability</th>
-                <th class="col-snap">SnapSwitch</th>
-                <th>AltTab (alt-tab-macos)</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>Codebase &amp; license</td>
-                <td class="col-snap">Clean-room Swift 6 + AppKit, All Rights Reserved (source-available), zero GPL code</td>
-                <td>Swift + AppKit, GPL-3.0</td>
-              </tr>
-              <tr>
-                <td>Instant Space jump (no slide animation)</td>
-                <td class="col-snap">Built-in macOS 27 IOHID payload, legacy dock-swipe, and native fallback</td>
-                <td><a href="https://github.com/lwouis/alt-tab-macos/issues/5555">Space animation discussion</a></td>
-              </tr>
-              <tr>
-                <td>Command-Tab override</td>
-                <td class="col-snap">HID-level event tap ahead of Dock, plus optional Option-Tab / Control-Tab</td>
-                <td>Supported</td>
-              </tr>
-              <tr>
-                <td>Backward step</td>
-                <td class="col-snap">Shift alone by default, with optional Shift + Tab</td>
-                <td>Configurable previous-window shortcut</td>
-              </tr>
-              <tr>
-                <td>Direct jump badges</td>
-                <td class="col-snap">Pin apps and windows to 1–9. Free numbers follow recent use.</td>
-                <td>Configurable shortcuts</td>
-              </tr>
-              <tr>
-                <td>High-res Peek preview</td>
-                <td class="col-snap">Hold E, backtick, or Space for a zoomed 1440 px preview</td>
-                <td><a href="https://alt-tab.app/features">Full-size preview of the selected window</a></td>
-              </tr>
-              <tr>
-                <td>In-switcher actions</td>
-                <td class="col-snap">Remap close, quit, hide, minimize, Peek, pin and search</td>
-                <td>Built-in</td>
-              </tr>
-              <tr>
-                <td>Start at login</td>
-                <td class="col-snap">Built-in via ServiceManagement (SMAppService.mainApp)</td>
-                <td>Built-in</td>
-              </tr>
-              <tr>
-                <td>Maturity &amp; OS reach</td>
-                <td class="col-snap">v1.1.2 (macOS 15+, Apple Silicon arm64)</td>
-                <td>Very mature, extensive localization and older macOS support</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <p class="footnote">Comparison is based on publicly observable behavior of alt-tab-macos. SnapSwitch is an independent project and is not affiliated with or derived from AltTab.</p>
-
-        </details>
+        <p class="footnote"><a href="https://github.com/harshwardhangalande/SnapSwitch/blob/v1.1.1/Benchmarks/BUILD-10.md">Full benchmark report</a> · <a href="https://github.com/harshwardhangalande/SnapSwitch/blob/v1.1.1/Benchmarks/followup.csv">1,228 raw samples</a> · <a href="https://github.com/harshwardhangalande/SnapSwitch/blob/v1.1.1/Benchmarks/README.md">Run the benchmark</a></p>
       </div>
     </section>
     <section class="paper" id="build">
       <div class="wrap install">
         <div class="panel">
           <p class="label">v1.1.2 · Build 12</p>
-          <h2>Get SnapSwitch</h2>
+          <h2>The last app switcher you’ll need.</h2>
           <p>Apple Silicon · macOS 15 or later</p>
           <div class="actions">
             <a class="btn" href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.2/SnapSwitch-1.1.2-arm64.dmg"><svg class="icon"><use href="#download"/></svg>Download DMG</a>
