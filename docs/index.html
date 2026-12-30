@@ -1,932 +1,220 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SnapSwitch v1.1.1 — Instant window switching for macOS</title>
-  <meta name="description" content="SnapSwitch v1.1.1 for Apple Silicon Macs. Switch across Spaces, reopen running apps and compare fullscreen transition timings with AltTab and macOS. Download the DMG or ZIP for macOS 15 and later.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <style>
-    :root {
-      --canvas: #F3F5F8;
-      --surface: #FFFFFF;
-      --ink: #141923;
-      --muted: #525D70;
-      --rule: #D6DCE6;
-      --cobalt: #1D5EFF;
-      --cobalt-soft: rgba(29, 94, 255, 0.10);
-      --hud: #1C212C;
-      --hud-elevated: #252B38;
-      --hud-border: rgba(255, 255, 255, 0.16);
-      --hud-ink: #F4F6FA;
-      --hud-muted: rgba(244, 246, 250, 0.68);
-      --max: 1040px;
-    }
-
-    *, *::before, *::after {
-      box-sizing: border-box;
-    }
-
-    html {
-      scroll-behavior: smooth;
-      background: var(--canvas);
-      color: var(--ink);
-      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
-      -webkit-font-smoothing: antialiased;
-    }
-
-    body {
-      margin: 0;
-      background: var(--canvas);
-      color: var(--ink);
-      line-height: 1.6;
-    }
-
-    a {
-      color: inherit;
-    }
-
-    a:focus-visible,
-    button:focus-visible,
-    [tabindex]:focus-visible {
-      outline: 2px solid var(--cobalt);
-      outline-offset: 3px;
-    }
-
-    .container {
-      width: 100%;
-      max-width: var(--max);
-      margin: 0 auto;
-      padding: 0 24px;
-    }
-
-    /* Navigation */
-    header {
-      border-bottom: 1px solid var(--rule);
-      background: rgba(243, 245, 248, 0.88);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      position: sticky;
-      top: 0;
-      z-index: 40;
-    }
-
-    .nav-inner {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      height: 60px;
-      gap: 20px;
-    }
-
-    .brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 700;
-      font-size: 15px;
-      text-decoration: none;
-      letter-spacing: -0.015em;
-    }
-
-    .brand-mark {
-      width: 24px;
-      height: 24px;
-      border-radius: 6px;
-      border: 1.5px solid var(--ink);
-      display: grid;
-      place-items: center;
-      background: var(--surface);
-    }
-
-    .brand-mark span {
-      display: block;
-      width: 10px;
-      height: 7px;
-      border-radius: 2px;
-      border: 1.5px solid var(--cobalt);
-    }
-
-    nav {
-      display: flex;
-      align-items: center;
-      gap: 24px;
-      font-size: 14px;
-      font-weight: 500;
-      color: var(--muted);
-    }
-
-    nav a {
-      text-decoration: none;
-      transition: color 140ms ease;
-    }
-
-    nav a:hover {
-      color: var(--ink);
-    }
-
-    /* Hero */
-    .hero {
-      padding: 64px 0 56px;
-    }
-
-    .hero-copy {
-      max-width: 680px;
-    }
-
-    h1 {
-      margin: 0 0 16px;
-      font-size: clamp(2.1rem, 4.4vw, 3.25rem);
-      line-height: 1.09;
-      letter-spacing: -0.03em;
-      font-weight: 700;
-      color: var(--ink);
-    }
-
-    .hero-lead {
-      margin: 0 0 28px;
-      font-size: 17px;
-      color: var(--muted);
-      max-width: 58ch;
-    }
-
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      margin-bottom: 12px;
-    }
-
-    .download-info {
-      margin: 0 0 36px;
-      font-size: 14px;
-      color: var(--muted);
-    }
-
-    .download-info a { color: var(--cobalt); }
-
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      height: 42px;
-      padding: 0 18px;
-      border-radius: 9px;
-      font-size: 14px;
-      font-weight: 600;
-      text-decoration: none;
-      border: 1px solid transparent;
-      cursor: pointer;
-      transition: background-color 140ms ease, border-color 140ms ease;
-    }
-
-    .btn-primary {
-      background: var(--ink);
-      color: #FFFFFF;
-    }
-
-    .btn-primary:hover {
-      background: #232B3A;
-    }
-
-    .btn-secondary {
-      background: var(--surface);
-      color: var(--ink);
-      border-color: var(--rule);
-    }
-
-    .btn-secondary:hover {
-      border-color: #B4BECB;
-    }
-
-    /* Interactive Switcher Demo */
-    .demo-shell {
-      border-radius: 22px;
-      background: var(--hud);
-      border: 1px solid rgba(20, 25, 35, 0.28);
-      padding: 20px;
-      color: var(--hud-ink);
-      box-shadow: 0 24px 60px rgba(20, 25, 35, 0.16);
-      position: relative;
-    }
-
-    .demo-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-bottom: 16px;
-      font-size: 12.5px;
-      color: var(--hud-muted);
-    }
-
-    .demo-controls {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-
-    .key-btn {
-      appearance: none;
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      background: rgba(255, 255, 255, 0.08);
-      color: var(--hud-ink);
-      border-radius: 6px;
-      padding: 4px 9px;
-      font-size: 12px;
-      font-family: inherit;
-      font-weight: 500;
-      cursor: pointer;
-    }
-
-    .key-btn:hover {
-      background: rgba(255, 255, 255, 0.15);
-    }
-
-    .demo-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 10px;
-    }
-
-    .hud-card {
-      text-align: left;
-      appearance: none;
-      width: 100%;
-      background: rgba(255, 255, 255, 0.04);
-      border: 3px solid transparent;
-      border-radius: 12px;
-      padding: 8px;
-      color: var(--hud-ink);
-      cursor: pointer;
-      transition: border-color 120ms ease, background-color 120ms ease;
-    }
-
-    .hud-card[aria-selected="true"] {
-      border-color: #3B82F6;
-      background: rgba(59, 130, 246, 0.18);
-    }
-
-    #demoDock:not([hidden]) { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
-    #demoDock button {
-      display: grid; place-items: center; width: 52px; height: 52px;
-      border: 1px solid var(--hud-border); border-radius: 12px; background: var(--hud-elevated);
-      cursor: pointer;
-    }
-    #demoDock button:hover { border-color: #71acff; }
-    #demoDock span {
-      display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px;
-      font: 700 16px system-ui; color: #101521;
-    }
-
-    .hud-card.is-hidden {
-      opacity: 0.56;
-    }
-
-    .hud-card-head {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      margin-bottom: 7px;
-      font-size: 12px;
-      font-weight: 500;
-    }
-
-    .app-dot {
-      width: 16px;
-      height: 16px;
-      border-radius: 4px;
-      flex: 0 0 auto;
-    }
-
-    .hud-title {
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      flex: 1;
-    }
-
-    .hud-state {
-      font-size: 11px;
-      color: var(--hud-muted);
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      border-radius: 999px;
-      width: 16px;
-      height: 16px;
-      display: grid;
-      place-items: center;
-      flex: 0 0 auto;
-    }
-
-    .hud-preview {
-      position: relative;
-      height: 98px;
-      border-radius: 7px;
-      overflow: hidden;
-      background: #141821;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      padding: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .mock-line {
-      height: 6px;
-      border-radius: 3px;
-      background: rgba(255, 255, 255, 0.16);
-    }
-
-    .mock-line.short { width: 48%; }
-    .mock-line.med { width: 72%; }
-    .mock-line.accent { background: rgba(59, 130, 246, 0.58); width: 62%; }
-
-    .mock-cols {
-      display: grid;
-      grid-template-columns: 28% 1fr;
-      gap: 8px;
-      height: 100%;
-    }
-
-    .mock-rail {
-      background: rgba(255, 255, 255, 0.07);
-      border-radius: 4px;
-    }
-
-    .mock-pane {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      padding-top: 2px;
-    }
-
-    .num-badge {
-      position: absolute;
-      left: 6px;
-      bottom: 6px;
-      width: 19px;
-      height: 19px;
-      border-radius: 5px;
-      background: rgba(0, 0, 0, 0.66);
-      border: 1px solid rgba(255, 255, 255, 0.24);
-      color: rgba(255, 255, 255, 0.94);
-      font-size: 10.5px;
-      font-weight: 600;
-      display: grid;
-      place-items: center;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .demo-status {
-      margin-top: 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-      font-size: 12.5px;
-      color: var(--hud-muted);
-    }
-
-    .peek-overlay {
-      position: absolute;
-      inset: 14px;
-      border-radius: 16px;
-      background: #171C26;
-      border: 1px solid rgba(255, 255, 255, 0.24);
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      z-index: 10;
-    }
-
-    .peek-overlay[hidden] {
-      display: none;
-    }
-
-    .peek-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      font-size: 13.5px;
-      font-weight: 600;
-    }
-
-    .peek-title-wrap {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .peek-badge {
-      font-size: 11px;
-      font-weight: 500;
-      color: rgba(255, 255, 255, 0.88);
-      background: rgba(255, 255, 255, 0.14);
-      padding: 2px 8px;
-      border-radius: 6px;
-    }
-
-    .peek-canvas {
-      flex: 1;
-      border-radius: 10px;
-      background: #10141C;
-      border: 1px solid rgba(255, 255, 255, 0.10);
-      padding: 20px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      font-size: 13px;
-      color: rgba(244, 246, 250, 0.82);
-    }
-
-    /* Sections */
-    section {
-      padding: 56px 0;
-      border-top: 1px solid var(--rule);
-    }
-
-    .section-intro {
-      max-width: 620px;
-      margin-bottom: 28px;
-    }
-
-    h2 {
-      margin: 0 0 10px;
-      font-size: clamp(1.45rem, 2.6vw, 1.9rem);
-      line-height: 1.2;
-      letter-spacing: -0.02em;
-      font-weight: 700;
-    }
-
-    .section-intro p {
-      margin: 0;
-      color: var(--muted);
-      font-size: 15.5px;
-    }
-
-    /* Comparison table */
-    .table-wrap {
-      overflow-x: auto;
-      background: var(--surface);
-      border: 1px solid var(--rule);
-      border-radius: 14px;
-    }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 14.5px;
-      min-width: 640px;
-    }
-
-    th, td {
-      text-align: left;
-      padding: 14px 18px;
-      border-bottom: 1px solid var(--rule);
-      vertical-align: top;
-    }
-
-    tbody tr:last-child td {
-      border-bottom: none;
-    }
-
-    thead th {
-      font-weight: 600;
-      color: var(--ink);
-      background: #F9FAFC;
-    }
-
-    th:first-child {
-      width: 30%;
-      color: var(--muted);
-      font-weight: 500;
-    }
-
-    td:first-child {
-      font-weight: 600;
-      color: var(--ink);
-    }
-
-    .col-snap {
-      background: rgba(29, 94, 255, 0.035);
-    }
-
-    .footnote {
-      margin: 14px 0 0;
-      font-size: 13px;
-      color: var(--muted);
-      max-width: 72ch;
-    }
-
-    /* Features grid */
-    .split-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      border: 1px solid var(--rule);
-      border-radius: 14px;
-      overflow: hidden;
-      background: var(--surface);
-    }
-
-    .split-col {
-      padding: 28px;
-    }
-
-    .split-col + .split-col {
-      border-left: 1px solid var(--rule);
-      background: #F9FAFC;
-    }
-
-    .tier-head {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 12px;
-      margin-bottom: 8px;
-    }
-
-    .tier-head h3 {
-      margin: 0;
-      font-size: 20px;
-      letter-spacing: -0.015em;
-    }
-
-    .tier-tag {
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--cobalt);
-      background: var(--cobalt-soft);
-      padding: 3px 9px;
-      border-radius: 999px;
-    }
-
-    .tier-summary {
-      margin: 0 0 18px;
-      color: var(--muted);
-      font-size: 14.5px;
-    }
-
-    .feature-list {
-      margin: 0;
-      padding: 0;
-      list-style: none;
-      display: flex;
-      flex-direction: column;
-      gap: 11px;
-      font-size: 14.5px;
-    }
-
-    .feature-list li {
-      padding-left: 18px;
-      position: relative;
-    }
-
-    .feature-list li::before {
-      content: "";
-      position: absolute;
-      left: 0;
-      top: 9px;
-      width: 6px;
-      height: 6px;
-      border-radius: 2px;
-      background: var(--cobalt);
-    }
-
-    .split-col + .split-col .feature-list li::before {
-      background: #7A869A;
-    }
-
-    .num-badge.pinned { background: var(--cobalt); }
-    .key-btn[aria-pressed="true"], .key-btn[aria-expanded="true"] { background: var(--cobalt); }
-    #demoSearch {
-      display: block;
-      width: 100%;
-      margin-bottom: 14px;
-      font: inherit;
-      color: white;
-      background: var(--hud-elevated);
-      border: 1px solid var(--hud-border);
-      border-radius: 8px;
-      padding: 8px 12px;
-    }
-    #demoSearch[hidden] { display: none; }
-    #demoSearch::placeholder { color: var(--hud-muted); }
-    .hud-card { min-width: 0; }
-    .peek-overlay { overflow-y: auto; }
-    .peek-head, .peek-title-wrap { flex-wrap: wrap; }
-    .split-grid + .split-grid { margin-top: 16px; }
-    .feature-list code { color: #124aca; white-space: nowrap; }
-    .section-intro a, .footnote a { color: var(--cobalt); }
-    section { scroll-margin-top: 60px; }
-    @media (max-width: 600px) {
-      .nav-inner { height: auto; flex-wrap: wrap; padding-block: 12px; gap: 8px; }
-      nav { width: 100%; justify-content: space-between; }
-      .container { padding-inline: 16px; }
-      .demo-shell, .split-col { padding: 16px; }
-      section { scroll-margin-top: 96px; }
-    }
-
-    /* Install Block */
-    .install-panel {
-      background: var(--surface);
-      border: 1px solid var(--rule);
-      border-radius: 14px;
-      padding: 22px 24px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 20px;
-      flex-wrap: wrap;
-    }
-
-    pre {
-      margin: 0;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 13.5px;
-      line-height: 1.65;
-      color: var(--ink);
-      overflow-x: auto;
-    }
-
-    /* Footer */
-    footer {
-      border-top: 1px solid var(--rule);
-      padding: 32px 0 44px;
-      font-size: 13.5px;
-      color: var(--muted);
-    }
-
-    .footer-inner {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      gap: 16px;
-    }
-
-    @media (max-width: 760px) {
-      nav { gap: 14px; font-size: 13px; }
-      .demo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .split-grid { grid-template-columns: 1fr; }
-      .split-col + .split-col { border-left: none; border-top: 1px solid var(--rule); }
-      .hero { padding: 44px 0 40px; }
-      section { padding: 44px 0; }
-    }
-
-    .timing { padding: clamp(16px, 3vw, 32px); border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); }
-    .timing-head, .metrics { display: flex; align-items: center; flex-wrap: wrap; }
-    .timing-head { justify-content: space-between; gap: 12px; }
-    .timing-head h3 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
-    .metrics { background: var(--canvas); border-radius: 10px; padding: 4px; }
-    .metrics button { font: inherit; font-size: 13px; font-weight: 600; color: var(--muted); border: 0; border-radius: 7px; cursor: pointer; background: transparent; padding: 8px 12px; }
-    .metrics button[aria-pressed="true"] { background: var(--cobalt); color: white; }
-    .units, .timing-note { color: var(--muted); font-size: 14px; }
-    .units { margin: 8px 0 24px; }
-    .time-row { display: grid; grid-template-columns: 155px 1fr 92px; gap: 16px; align-items: center; margin: 18px 0; font-size: 15px; font-weight: 600; }
-    .time-row strong { text-align: right; font-variant-numeric: tabular-nums; }
-    .track { height: 14px; border-radius: 5px; background: var(--canvas); }
-    .track div { border-radius: inherit; height: 100%; background: #748296; transition: width 240ms ease; }
-    .time-row:first-child { color: #144edc; }
-    .time-row:first-child .track div { background: var(--cobalt); }
-    .timing-note { border-top: 1px solid var(--rule); margin: 24px 0 0; padding-top: 16px; }
-    .outcomes { margin: 24px 0 16px; }
-    .tier-summary:last-child { margin: 0; }
-    .resources summary { cursor: pointer; font-size: 15px; font-weight: 600; padding-block: 10px; }
-    @media (max-width: 600px) {
-      .time-row { grid-template-columns: 1fr auto; gap: 6px; font-size: 14px; }
-      .track { grid-column: 1 / -1; grid-row: 2; height: 10px; }
-      .metrics { width: 100%; }
-      .metrics button { flex: 1; padding: 9px 3px; font-size: 12px; }
-      .units { font-size: 12px; }
-      nav { flex-wrap: wrap; gap: 8px; }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      html { scroll-behavior: auto; }
-      * { transition: none !important; }
-    }
-  </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#001e26">
+  <title>SnapSwitch — Fast window switching for macOS</title>
+  <meta name="description" content="Jump between windows and Spaces with Command-Tab. Try SnapSwitch in your browser, compare fullscreen switching times and download v1.1.2 for Apple Silicon.">
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="site.css">
+  <script defer src="site.js"></script>
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="download" viewBox="0 0 24 24">
+      <path d="M12 2v14m-6-6 6 6 6-6M3 15v6h18v-6"/>
+    </symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8"/></symbol>
+    <symbol id="folder-face" viewBox="0 0 48 48">
+      <rect width="48" height="48" rx="10" fill="#18b8ff"/>
+      <path fill="#ebf7ff" d="M29 0h9q10 0 10 10v28q0 10-10 10H26q-3-11-1-22h-6Q20 13 29 0Z"/>
+      <path d="M12 15v4m24-4v4M8 31q16 11 32 0" fill="none" stroke="#052131" stroke-width="2.4" stroke-linecap="round"/>
+    </symbol>
+    <g id="window" fill="#fffef0" stroke="#052332" stroke-width="3">
+      <rect width="216" height="126" rx="11"/>
+      <path d="M0 24h216"/>
+      <path d="M14 13h.1m10 0h.1m10 0h.1" stroke-width="6" stroke-linecap="round"/>
+    </g>
+  </svg>
   <header>
-    <div class="container nav-inner">
-      <a class="brand" href="#">
-        <span class="brand-mark" aria-hidden="true"><span></span></span>
-        SnapSwitch
-      </a>
-      <nav aria-label="Primary">
-        <a href="#features">What’s new</a>
-        <a href="#comparison">Benchmarks</a>
-        <a href="#build">Install</a>
-        <a href="https://github.com/harshwardhangalande/SnapSwitch" rel="noopener">GitHub</a>
+    <div class="wrap bar">
+      <a class="brand" href="#main"><img alt="" width="44" height="33" src="mark.svg">SnapSwitch</a>
+      <nav id="nav" aria-label="Main">
+        <a href="#features">Features</a><a href="#switcherDemo">Demo</a>
+        <a href="#comparison">Benchmarks</a><a href="https://github.com/harshwardhangalande/SnapSwitch">GitHub ↗</a>
       </nav>
+      <details class="downloads">
+        <summary class="btn">Download <svg class="icon" viewBox="0 0 20 20"><path d="m4 7 6 6 6-6"/></svg></summary>
+        <div>
+          <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.2/SnapSwitch-1.1.2-arm64.dmg">Download DMG</a>
+          <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.2/SnapSwitch-1.1.2-arm64.zip">Download ZIP</a>
+          <a href="#build">Installation guide</a>
+          <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.2/SHA256SUMS.txt">SHA-256 checksums</a>
+          <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/tag/v1.1.2">Release notes ↗</a>
+        </div>
+      </details>
+      <button class="menu" aria-expanded="false" aria-controls="nav" aria-label="Menu"><svg class="icon" viewBox="0 0 24 24"><path d="M2 7h20M2 17h20"/></svg></button>
     </div>
   </header>
-
-  <main>
-    <section class="hero" style="border-top: none;">
-      <div class="container">
-        <div class="hero-copy">
-          <h1>Switch windows across Mac desktops in a snap.</h1>
-          <p class="hero-lead">Tap ⌘ Tab to return to your last window without waiting for the desktop slide. Hold ⌘ and press a pinned number to jump straight to a favorite, or press / to search by name.</p>
-          <div class="actions">
-            <a class="btn btn-primary" href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.1/SnapSwitch-1.1.1-arm64.dmg" rel="noopener">Download v1.1.1 DMG</a>
-            <a class="btn btn-secondary" href="#comparison">See benchmarks</a>
-          </div>
-          <p class="download-info">Build 10 · Apple Silicon · macOS 15 or later · Ad hoc signature · No Apple notarization<br>
-            <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.1/SnapSwitch-1.1.1-arm64.zip">Download ZIP</a> ·
-            <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/tag/v1.1.1">Release notes</a> ·
-            <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.1/SHA256SUMS.txt">SHA-256 checksums</a>
-          </p>
-        </div>
-
-        <div class="demo-shell" id="switcherDemo" tabindex="0" aria-label="Interactive SnapSwitch switcher preview">
-          <div class="demo-bar">
-            <span>Try it here · Close a window, then click its app icon to reopen</span>
-            <div class="demo-controls">
-              <button class="key-btn" type="button" data-action="next">Tab</button>
-              <button class="key-btn" type="button" data-action="prev">Shift</button>
-              <button class="key-btn" type="button" data-action="pin" aria-pressed="false">P Pin</button>
-              <button class="key-btn" type="button" data-action="search" aria-expanded="false" aria-controls="demoSearch">/ Search</button>
-              <button class="key-btn" type="button" data-action="peek">E Peek</button>
-              <button class="key-btn" type="button" data-action="hide">H Hide</button>
-              <button class="key-btn" type="button" data-action="min">M Min</button>
-              <button class="key-btn" type="button" data-action="close">W Close</button>
-              <button class="key-btn" type="button" data-action="reset">Reset</button>
-            </div>
-          </div>
-
-          <input id="demoSearch" type="search" maxlength="128" aria-label="Search demo windows" placeholder="Try @finder, #2 or /full" autocomplete="off" hidden>
-          <div class="demo-grid" id="demoGrid" role="listbox" aria-label="Simulated open windows"></div>
-          <div id="demoDock" role="group" aria-label="Running apps without windows" hidden></div>
-
-          <div class="peek-overlay" id="peekOverlay" hidden>
-            <div class="peek-head">
-              <div class="peek-title-wrap">
-                <span class="app-dot" id="peekDot"></span>
-                <span id="peekTitle"></span>
-                <span class="peek-badge" id="peekBadge"></span>
-              </div>
-              <button class="key-btn" type="button" data-action="peek">Close Peek (Esc / E)</button>
-            </div>
-            <div class="peek-canvas">
-              <div id="peekDescription"></div>
-              <div style="color: rgba(244,246,250,0.58); font-size: 12px;">In the real app, Peek renders a high-resolution 1440 px preview without leaving your current Space or stealing focus.</div>
-            </div>
-          </div>
-
-          <div class="demo-status">
-            <span id="demoStatus" role="status"></span>
-            <span id="demoHint">Press 1–9 to jump</span>
-          </div>
+  <main id="main">
+    <section class="hero">
+      <div class="intro">
+        <svg id="tunnel" viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <a class="version" href="https://github.com/harshwardhangalande/SnapSwitch/releases/tag/v1.1.2">v1.1.2 <span>•</span> For macOS</a>
+        <h1>Switch windows.<br><em>Skip the slide.</em></h1>
+        <p>Jump between Mac windows and Spaces with <b>⌘ Tab.</b></p>
+        <div class="actions">
+          <a class="btn" href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.2/SnapSwitch-1.1.2-arm64.dmg"><svg class="icon"><use href="#download"/></svg>Download for Mac</a>
+          <a class="try" href="#switcherDemo">Try the demo ↘</a>
         </div>
       </div>
+      <div class="wrap demo" id="switcherDemo" aria-label="Interactive switcher demo with simulated windows" role="region" tabindex="0">
+        <input id="demoSearch" type="search" maxlength="128" aria-label="Search demo windows" placeholder="Try @finder, #2 or /full" autocomplete="off" hidden>
+        <div class="glass">
+          <div id="demoGrid" role="listbox" aria-label="Open windows"></div>
+          <div id="demoDock" role="group" aria-label="Running apps without windows" hidden></div>
+          <div id="peekOverlay" hidden>
+            <div class="peek-head"><span id="peekDot"></span><strong id="peekTitle"></strong>
+              <span id="peekBadge"></span><button data-action="peek">Close Peek ×</button>
+            </div>
+            <div id="peekArt"></div><span id="peekDescription"></span>
+          </div>
+        </div>
+        <button class="keys" data-action="next" aria-label="Simulate Command Tab and select the next window"><kbd>⌘</kbd><kbd>Tab</kbd></button>
+        <div class="status"><strong id="demoStatus" role="status"></strong><span id="demoHint"></span></div>
+        <div class="controls">
+          <button data-action="prev">← Back</button>
+          <button data-action="pin" aria-pressed="false">P Pin</button>
+          <button data-action="search" aria-expanded="false" aria-controls="demoSearch">/ Search</button>
+          <button data-action="peek">E Peek</button>
+          <button data-action="hide">H Hide</button>
+          <button data-action="min">M Minimize</button>
+          <button data-action="close">W Close</button>
+          <button data-action="reset">↺ Reset</button>
+        </div>
+        <p class="tip">Click the keys to cycle through sample windows. Close one, then click its icon to reopen it.</p>
+      </div>
+      <noscript>Enable JavaScript for the interactive demo. The Mac download works without it.</noscript>
     </section>
 
     <section id="features">
-      <div class="container">
-        <div class="section-intro">
-          <h2>What’s new in v1.1.1</h2>
-          <p>Build 10 keeps your shortcuts and layout, adds a way to reopen running apps and improves how SnapSwitch finds the right window.</p>
-        </div>
-        <div class="split-grid">
-          <div class="split-col">
-            <div class="tier-head"><h3>Still running? Still in reach.</h3></div>
-            <p class="tier-summary">Closed the last window of Notes? Hold ⌘ Tab and look for its icon after the open windows.</p>
-            <ul class="feature-list">
-              <li>Windowless Dock apps appear in alphabetical order, with just the app icon in either layout.</li>
-              <li>Select an icon to reopen the app as you would from the Dock. Each app decides which window opens.</li>
-              <li>Minimized windows keep their own entries. SnapSwitch respects hidden and excluded app settings.</li>
-            </ul>
-          </div>
-          <div class="split-col">
-            <div class="tier-head"><h3>Return to the right document</h3></div>
-            <p class="tier-summary">Switch between two documents in one app or restore a minimized window with ⌘ Tab.</p>
-            <ul class="feature-list">
-              <li>SnapSwitch tracks the last active document even when many windows open together.</li>
-              <li>Quick taps reuse the recent window order, combine repeated refreshes and skip unnecessary display checks.</li>
-              <li>SnapSwitch checks that the intended window received focus and can retry with native switching.</li>
-            </ul>
+      <div class="wrap feature-layout" id="options">
+        <div>
+          <p class="label">Features</p>
+          <h2>Find the right window.</h2>
+          <div class="controls arrows">
+            <button aria-label="Previous feature" data-step="-1"><svg class="icon"><use href="#arrow"/></svg></button>
+            <button aria-label="Next feature" data-step="1"><svg class="icon"><use href="#arrow"/></svg></button>
+            <span id="counter" aria-live="polite"></span>
           </div>
         </div>
-        <div class="split-grid">
-          <div class="split-col">
-            <div class="tier-head"><h3>More reliable shortcuts</h3></div>
-            <p class="tier-summary">A late event from a cancelled shortcut can no longer dismiss a new switch. SnapSwitch also recovers from missed modifier releases and rechecks its state after sleep, display changes and permission interruptions.</p>
-          </div>
-          <div class="split-col">
-            <div class="tier-head"><h3>Fresher previews</h3></div>
-            <p class="tier-summary">SnapSwitch caps the thumbnail cache at 24 MiB and drops unused images. It checks the owner, size and age of a preview before reusing it and retries after temporary capture failures.</p>
-          </div>
+        <div class="slides" tabindex="0" role="region" aria-label="Switcher features">
+          <article>
+            <svg viewBox="0 0 330 192" aria-hidden="true">
+              <use href="#window" x="50" y="10"/><use href="#window" x="22" y="34"/><use href="#window" x="78" y="56"/>
+              <rect x="94" y="94" width="83" height="72" rx="6" fill="#c3d2d3"/>
+              <path d="M195 101h78m-78 20h58m-58 20h34" stroke="#c3d2d3" stroke-width="10"/>
+              <path d="m262 76 20-43" stroke="#062332" stroke-width="7"/>
+              <circle cx="282" cy="33" r="18" fill="#34fb88" stroke="#062332" stroke-width="4"/>
+              <path d="M273 30q2-6 7-6" stroke="white" stroke-width="4" fill="none"/>
+            </svg>
+            <h3>Snap Pins</h3>
+            <p>Press P to give a window a number. Hold your modifier and press 1–9 to jump to it, even after your recent windows change order.</p>
+          </article>
+          <article>
+            <svg viewBox="0 0 330 192" aria-hidden="true">
+              <g transform="translate(28,12) scale(1.25,1.32)"><use href="#window"/></g>
+              <rect x="46" y="54" width="232" height="34" rx="7" fill="none" stroke="#7042ed" stroke-width="3"/>
+              <g stroke="#102131" fill="none" stroke-width="2"><circle cx="67" cy="70" r="7"/><path d="m72 75 7 7M137 61v18"/></g>
+              <rect x="46" y="98" width="232" height="26" rx="5" fill="#d2c1ff"/>
+              <g font-size="15" font-weight="550" fill="#052332">
+                <text x="88" y="76">design</text><text x="55" y="116">▢　Design brief — Notes</text>
+                <text x="55" y="143">▢　Design files — Finder</text><text x="55" y="166">▢　Design review — Mail</text>
+              </g>
+              <path d="m305 57 12-12m-11 25 16-2m-17 13 13 9" stroke="#7042ed" stroke-width="4"/>
+            </svg>
+            <h3>Window search</h3>
+            <p>Press / and type part of a title, nickname or app name. Narrow the results with <code>@finder</code>, <code>#2</code>, <code>/min</code>, <code>/hidden</code> or <code>/full</code>.</p>
+          </article>
+          <article>
+            <svg viewBox="0 0 330 192" aria-hidden="true">
+              <use href="#window" x="38" y="22"/>
+              <path d="M66 75h145M66 98h100M66 121h70" stroke="#c6d7d7" stroke-width="13"/>
+              <circle cx="220" cy="100" r="51" fill="#a5f8ed" fill-opacity=".8" stroke="#052332" stroke-width="5"/>
+              <path d="m257 137 35 35" stroke="#052332" stroke-width="13"/>
+              <path d="M198 101h44m-22-22v44" stroke="#052332" stroke-width="5"/>
+            </svg>
+            <h3>Peek</h3>
+            <p>Hold E, Space or the backtick key to inspect a larger preview before you switch. Your current window keeps focus while you look.</p>
+          </article>
+          <article>
+            <svg viewBox="0 0 330 192" aria-hidden="true">
+              <use href="#window" x="28" y="28"/>
+              <g stroke="#052332" stroke-width="3" fill="#ebf0dc"><rect x="58" y="82" width="66" height="66" rx="13"/><rect x="132" y="82" width="66" height="66" rx="13"/><rect x="206" y="82" width="100" height="66" rx="13" fill="#37fa8a"/></g>
+              <g text-anchor="middle" font-size="32" font-weight="600" fill="#052332"><text x="91" y="126">⇧</text><text x="165" y="126">⌘</text><text x="256" y="126">Tab</text></g>
+            </svg>
+            <h3>Shortcut profiles</h3>
+            <p>Set a shortcut for the current Space, app, display or your pins. Step back with Shift alone or use Shift + Tab.</p>
+          </article>
+          <article>
+            <svg viewBox="0 0 330 192" aria-hidden="true">
+              <g transform="translate(28,12) scale(1.25,1.32)"><use href="#window"/></g>
+              <path stroke="#c5d5d4" stroke-width="12" d="M55 74h109M55 112h81M55 150h99"/>
+              <g stroke="#052332" stroke-width="3">
+                <path stroke="#24e584" stroke-width="23" d="M231 74h28m-28 76h28"/>
+                <path stroke="#d0c4f9" stroke-width="23" d="M231 112h28"/>
+                <g fill="#fffef0"><circle cx="259" cy="74" r="12"/><circle cx="231" cy="112" r="12"/><circle cx="259" cy="150" r="12"/></g>
+              </g>
+            </svg>
+            <h3>App rules</h3>
+            <p>Group an app’s windows, show only its latest document or skip it on quick taps. Let games and remote desktops handle their own shortcuts.</p>
+          </article>
+          <article>
+            <svg viewBox="0 0 330 192" aria-hidden="true">
+              <use href="#window" transform="translate(15 45) scale(.82)"/>
+              <use href="#window" transform="translate(208 44) scale(.5)"/>
+              <use href="#window" transform="translate(208 115) scale(.5)"/>
+              <path d="m28 136 49-50 31 33 23-23 40 40Z" fill="#9f84ff" stroke="#052332" stroke-width="3"/>
+            </svg>
+            <h3>Adaptive previews</h3>
+            <p>Fit one to six rows on the screen. Nearby windows load first. Choose Icons + Titles to switch without granting Screen Recording.</p>
+          </article>
         </div>
+      </div>
+      <div class="wrap updates">
+        <details>
+          <summary>What’s new in v1.1.2?</summary>
+          <p>Close your last Finder window and its icon stays at the end of the switcher. If Finder isn’t running, selecting the icon opens your home folder.</p>
+          <p>Apps without windows get larger icons, up to 112 points in the grid and 44 points in the list. SnapSwitch checks again when you close a window and ignores helper panels that could hide an app’s icon. Minimized windows keep their own entries.</p>
+        </details>
+        <details>
+          <summary>What changed in v1.1.1?</summary>
+          <p>Apps still running in the Dock appear alphabetically after open windows when their last window closes. Picking an icon asks that app to reopen. Hidden and excluded app settings still apply.</p>
+          <p>Quick taps reuse recent window order. SnapSwitch restores minimized windows and checks which document received focus, even when several windows opened together. A native fallback may still show the slide.</p>
+          <p>Shortcuts recover after sleep, display changes and interrupted key releases. Previews use a 24 MiB cache and retry temporary capture failures. Existing preferences and the default 120 ms delay before showing the panel stay in place.</p>
+        </details>
+        <details>
+          <summary>Where can I customize switching?</summary>
+          <p>Open SnapSwitch → Switching Options from the menu bar. Set the preview height from 80 to 200 points, record shortcuts and choose which apps appear in previews. Switch to Meeting Mode to keep protected titles and nicknames out of search.</p>
+          <p>Drag pin numbers to swap them or give a window a nickname. An app pin follows its most recent window. A window pin needs a unique title match after a restart.</p>
+        </details>
+        <details>
+          <summary>How can I check switching speed on my Mac?</summary>
+          <p>Open Settings → Copy Diagnostics for the median and 95th percentile of up to 100 successful switches. Times run from modifier release to confirmed focus. Diagnostics omit window titles and app names.</p>
+        </details>
       </div>
     </section>
 
-    <section id="options">
-      <div class="container">
-        <div class="section-intro">
-          <h2>Customize your switcher</h2>
-          <p>Open <strong>SnapSwitch → Switching Options…</strong> from the menu bar. Your existing preferences carry over, including the default 120 ms delay before the switcher appears.</p>
-        </div>
-        <div class="split-grid">
-          <div class="split-col">
-            <div class="tier-head">
-              <h3>Snap Pins</h3>
-            </div>
-            <p class="tier-summary">Give your most-used windows a permanent number.</p>
-            <ul class="feature-list">
-              <li>Press <code>P</code> to pin or unpin the selected window. Hold the switcher modifier and press <code>1–9</code> to jump. Blue badges mark pins in the demo.</li>
-              <li>Drag numbers to swap slots. Add a nickname or let an app pin launch a closed app.</li>
-              <li>App pins follow the most recent matching window. After a restart, a window pin needs a unique match for its original title. Missing pins keep their numbers.</li>
-            </ul>
+    <section id="comparison" class="paper">
+      <div class="wrap">
+        <div class="split">
+          <div>
+            <p class="label">Benchmarks · v1.1.1 build 10</p>
+            <h2>How fast is<br> the switch?</h2>
+            <p>We switched between a desktop and a fullscreen window and timed two things after releasing Command. When did the picture settle? When could the window receive keystrokes?</p>
           </div>
-          <div class="split-col">
-            <div class="tier-head">
-              <h3>Window search</h3>
-            </div>
-            <p class="tier-summary">Press <code>/</code> and type a few letters.</p>
-            <ul class="feature-list">
-              <li>Find an app, document title or nickname with fuzzy matching. Try <code>@finder #2</code> in the demo.</li>
-              <li>Combine an app or desktop with <code>/min</code>, <code>/hidden</code> or <code>/full</code> to narrow the results.</li>
-              <li>Use Tab or the arrows to select a match. Release the modifier to switch. Esc leaves search. Protected titles and nicknames stay out of search in Meeting Mode.</li>
-            </ul>
-          </div>
-        </div>
-        <div class="split-grid">
-          <div class="split-col">
-            <div class="tier-head">
-              <h3>Shortcut profiles</h3>
-            </div>
-            <p class="tier-summary">Choose which windows each shortcut opens.</p>
-            <ul class="feature-list">
-              <li>Record shortcuts for all windows, the current Space, the active display, the current app or your pins.</li>
-              <li>Go back with Shift alone or Shift + Tab. Remap the keys for close, quit, hide, minimize, pin, search and Peek.</li>
-              <li>SnapSwitch flags duplicate bindings and reserved keys. Check shortcuts in other apps separately.</li>
-            </ul>
-          </div>
-          <div class="split-col">
-            <div class="tier-head">
-              <h3>App rules</h3>
-            </div>
-            <p class="tier-summary">Decide how each app behaves in the switcher.</p>
-            <ul class="feature-list">
-              <li>Show individual windows, group them together, keep only the most recent window or exclude the app entirely.</li>
-              <li>Skip an app on quick taps while keeping it available when you hold the shortcut. Turn off thumbnail and Peek capture per app.</li>
-              <li>Pass shortcuts through to a game, virtual machine or remote desktop whenever it’s active or only in full screen.</li>
-            </ul>
-          </div>
-        </div>
-        <div class="split-grid">
-          <div class="split-col">
-            <div class="tier-head">
-              <h3>Adaptive previews</h3>
-            </div>
-            <p class="tier-summary">Make more room for the windows you care about.</p>
-            <ul class="feature-list">
-              <li>Choose adaptive sizing for larger previews with fewer windows and smaller cards on busy desktops.</li>
-              <li>Set a base preview height of 80–200 points and show one to six rows. Scroll to reach the rest.</li>
-              <li>Nearby previews load first. Keep the original grid or use Icons + Titles without Screen Recording.</li>
-            </ul>
-          </div>
-          <div class="split-col">
-            <div class="tier-head">
-              <h3>Switching diagnostics</h3>
-            </div>
-            <p class="tier-summary">See how quickly your Mac confirms focus.</p>
-            <ul class="feature-list">
-              <li>Open Settings → Copy Diagnostics for median and 95th percentile timings from modifier release to confirmed focus across up to 100 successful switches.</li>
-              <li>Check the last activation and see whether macOS handled a fallback. Native switching can still show the desktop animation.</li>
-              <li>Diagnostics omit app names and window titles. Developers can reproduce the 10-, 30- and 60-window tests with the <a href="https://github.com/harshwardhangalande/SnapSwitch/blob/v1.1.1/Benchmarks/README.md">benchmark guide</a>.</li>
-            </ul>
-          </div>
-        </div>
-        <p class="footnote">Meeting Mode hides matching titles and blurs previews, including Peek. Before presenting, switch it on manually if sharing goes undetected. It protects the switcher only.</p>
-      </div>
-    </section>
-
-    <section id="comparison">
-      <div class="container">
-        <div class="section-intro">
-          <h2>SnapSwitch, native macOS and AltTab</h2>
-          <p>How soon does the new desktop settle? How soon can the target window receive keys? We measured both from the moment Command was released.</p>
-        </div>
-        <div class="timing">
-          <div class="timing-head">
-            <h3>Desktop ↔ fullscreen</h3>
+          <div class="graph">
+            <h3 id="graphTitle">Time to a stable frame</h3>
             <div class="metrics" role="group" aria-label="Choose a timing measurement">
               <button type="button" aria-pressed="true" data-metric="visual">Visual transition</button>
               <button type="button" aria-pressed="false" data-metric="focus">Keyboard focus</button>
             </div>
-          </div>
-          <p class="units">Median time in milliseconds · Shorter is faster</p>
+            <p class="units">Median time · Shorter is faster · <span id="scale">0–500 ms</span></p>
           <div aria-live="polite" aria-atomic="true">
             <div class="time-row" data-visual="47.13" data-focus="51.52">
-              <span>SnapSwitch 1.1.1</span><div class="track"><div style="width:9.426%"></div></div><strong>47.13 ms</strong>
+              <span>SnapSwitch</span><div class="track"><div style="width:9.426%"></div></div><strong>47.13 ms</strong>
             </div>
             <div class="time-row" data-visual="320.75" data-focus="11.65">
               <span>Native macOS</span><div class="track"><div style="width:64.15%"></div></div><strong>320.75 ms</strong>
@@ -936,12 +224,14 @@
             </div>
             <p class="timing-note" id="timingNote">SnapSwitch reached the final image position first. We timed six markers in captured frames. Native macOS and AltTab delivered keyboard focus earlier.</p>
           </div>
+
+          </div>
         </div>
-        <p class="footnote">Apple M1 · 8 GB · macOS 27.3.1 · Built-in display · SnapSwitch build 10. Each switcher ran separately for 10 transitions, five in each direction. Frame timing depends on capture cadence. Results will vary across Macs.</p>
+        <p class="footnote">Apple M1 · 8 GB · macOS 27.3.1 · Built-in display · SnapSwitch v1.1.1 build 10. Each switcher ran separately for 10 transitions, five in each direction. Frame timing depends on capture cadence. Results will vary across Macs.</p>
         <div class="split-grid outcomes">
           <div class="split-col">
             <div class="tier-head"><h3>120 rapid switches</h3></div>
-            <p class="tier-summary">Median focus time was <strong>9.57 ms</strong>. The 95th percentile fell from 19.04 ms in v1.1.1 build 4 to <strong>14.75 ms</strong> in build 10. Build 4 was an earlier test of this release. Ordinary desktop switching took 12.36 ms at the median, up from 11.91 ms.</p>
+            <p class="tier-summary">Median focus time was <strong>9.57 ms</strong>. The 95th percentile fell from 19.04 ms in v1.1.1 build 4 to <strong>14.75 ms</strong> in build 10. Ordinary desktop switching took 12.36 ms at the median, up from 11.91 ms.</p>
           </div>
           <div class="split-col">
             <div class="tier-head"><h3>196 verified switches</h3></div>
@@ -963,15 +253,9 @@
           <p class="footnote">Separate two-minute samples after startup. Background activity varied. Estimated process power cannot predict battery life. The full report includes Dock counters for context because native switching spans multiple processes.</p>
         </details>
         <p class="footnote"><a href="https://github.com/harshwardhangalande/SnapSwitch/blob/v1.1.1/Benchmarks/BUILD-10.md">Full results and limitations</a> · <a href="https://github.com/harshwardhangalande/SnapSwitch/blob/v1.1.1/Benchmarks/followup.csv">1,228 raw samples</a> · <a href="https://github.com/harshwardhangalande/SnapSwitch/blob/v1.1.1/Benchmarks/README.md">Run the benchmark</a></p>
-      </div>
-    </section>
 
-    <section id="capabilities">
-      <div class="container">
-        <div class="section-intro">
-          <h2>Feature comparison</h2>
-          <p>Compare SnapSwitch and AltTab shortcuts, previews and Space switching.</p>
-        </div>
+        <details id="capabilities">
+          <summary>Compare SnapSwitch and AltTab features</summary>
         <div class="table-wrap">
           <table>
             <thead>
@@ -1024,384 +308,57 @@
               </tr>
               <tr>
                 <td>Maturity &amp; OS reach</td>
-                <td class="col-snap">v1.1.1 (macOS 15+, Apple Silicon arm64)</td>
+                <td class="col-snap">v1.1.2 (macOS 15+, Apple Silicon arm64)</td>
                 <td>Very mature, extensive localization and older macOS support</td>
               </tr>
             </tbody>
           </table>
         </div>
         <p class="footnote">Comparison is based on publicly observable behavior of alt-tab-macos. SnapSwitch is an independent project and is not affiliated with or derived from AltTab.</p>
+
+        </details>
       </div>
     </section>
-
-    <section id="build">
-      <div class="container">
-        <div class="section-intro">
-          <h2>Install or upgrade</h2>
-          <p>Quit SnapSwitch, open the <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.1/SnapSwitch-1.1.1-arm64.dmg">v1.1.1 DMG</a> and drag SnapSwitch into Applications. Replace the old copy, eject the disk image and open SnapSwitch from Applications. The <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.1/SnapSwitch-1.1.1-arm64.zip">ZIP</a> contains the same app.</p>
-          <p style="margin-top: 12px">Grant Accessibility for switching and Screen Recording for optional previews. Check permissions again after upgrading. Apple hasn’t notarized this build, so macOS may block first launch. Check the <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.1/SHA256SUMS.txt">SHA-256 checksums</a> before opening it.</p>
+    <section class="paper" id="build">
+      <div class="wrap install">
+        <div class="panel">
+          <p class="label">v1.1.2 · Build 12</p>
+          <h2>Get SnapSwitch</h2>
+          <p>Apple Silicon · macOS 15 or later</p>
+          <div class="actions">
+            <a class="btn" href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.2/SnapSwitch-1.1.2-arm64.dmg"><svg class="icon"><use href="#download"/></svg>Download DMG</a>
+            <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.2/SnapSwitch-1.1.2-arm64.zip">Download ZIP ↓</a>
+          </div>
+          <p>This build is ad-hoc signed. Apple hasn’t notarized it. macOS may block the first launch. Verify the <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.2/SHA256SUMS.txt">SHA-256 checksum</a> before opening it.</p>
         </div>
-        <div class="section-intro">
-          <h2>Build and run locally</h2>
-          <p>Requires macOS 15+ and Swift 6 command line tools. Run the dev certificate script once so Accessibility and Screen Recording permissions stay attached across rebuilds.</p>
-        </div>
-
-        <div class="install-panel">
+        <div class="guide">
+          <h3>Install or upgrade</h3>
+          <ol>
+            <li>Quit any running copy of SnapSwitch.</li>
+            <li>Open the disk image. Drag SnapSwitch to Applications, replace the old copy and eject the image.</li>
+            <li>Launch SnapSwitch from Applications. Enable Accessibility for switching and Screen Recording for optional previews. Recheck both after upgrades.</li>
+          </ol>
+          <details>
+            <summary>Build from source</summary>
           <pre id="buildCmd">git clone https://github.com/harshwardhangalande/SnapSwitch.git
 cd SnapSwitch
 ./scripts/setup-dev-cert.sh
 ./scripts/build-app.sh --release
 open dist/Release.noindex/SnapSwitch.app</pre>
-          <button class="btn btn-secondary" type="button" id="copyBtn">Copy commands</button>
+
+            <button id="copyBtn">Copy commands</button>
+          </details>
         </div>
       </div>
     </section>
   </main>
-
   <footer>
-    <div class="container footer-inner">
-      <div>SnapSwitch — Independent clean-room Swift 6 window switcher. All Rights Reserved (source-available; no redistribution). Third-party MIT / 0BSD notices in THIRD_PARTY_NOTICES.md.</div>
-      <div><a href="https://github.com/harshwardhangalande/SnapSwitch" rel="noopener">Repository</a></div>
+    <div class="wrap">
+      <a class="brand" href="#main"><img src="mark.svg" width="44" height="33" alt="">SnapSwitch</a>
+      <div><b>Product</b><a href="#switcherDemo">Try the demo</a><a href="#features">Features</a><a href="#build">Download</a></div>
+      <div><b>Performance</b><a href="#comparison">Benchmarks</a><a href="https://github.com/harshwardhangalande/SnapSwitch/blob/v1.1.1/Benchmarks/BUILD-10.md">Test report ↗</a><a href="https://github.com/harshwardhangalande/SnapSwitch/blob/v1.1.1/Benchmarks/followup.csv">Raw data ↗</a></div>
+      <div><b>Project</b><a href="https://github.com/harshwardhangalande/SnapSwitch">GitHub ↗</a><a href="https://github.com/harshwardhangalande/SnapSwitch/releases/tag/v1.1.2">Release notes ↗</a><a href="https://github.com/harshwardhangalande/SnapSwitch/issues">Report an issue ↗</a><a href="https://github.com/harshwardhangalande/SnapSwitch/blob/v1.1.2/LICENSE">License ↗</a></div>
     </div>
   </footer>
-
-  <script>
-    (() => {
-      const metrics = document.querySelectorAll("[data-metric]");
-      const note = document.getElementById("timingNote");
-      const visualNote = note.textContent;
-      metrics.forEach(button => button.addEventListener("click", () => {
-        const metric = button.dataset.metric;
-        const visual = metric === "visual";
-        metrics.forEach(item => item.setAttribute("aria-pressed", String(item === button)));
-        document.querySelectorAll(".time-row").forEach(row => {
-          const value = row.dataset[metric];
-          row.querySelector("strong").textContent = value + " ms";
-          row.querySelector(".track div").style.width = (100 * Number(value) / (visual ? 500 : 60)) + "%";
-        });
-        note.textContent = visual ? visualNote :
-          "Native macOS delivered keyboard focus first. The target can receive focus while the desktop is still sliding. Each bar measures the time until the target window became key.";
-      }));
-
-      const initialWindows = [
-        { id: 1, app: "iTerm2", title: "zsh — build-app.sh", space: "Desktop 1", fullScreen: false, color: "#22C55E", note: "SnapSwitch 1.1.1 • Build 10 complete." },
-        { id: 2, app: "Zed", title: "SnapSwitch.swift", space: "Full Screen", fullScreen: true, color: "#3B82F6", note: "Editing HotkeyEventRouter.swift — Shift-only reverse active." },
-        { id: 3, app: "Brave", title: "GitHub — SnapSwitch", space: "Full Screen", fullScreen: true, color: "#F97316", note: "Repository overview, Actions checks, and GitHub Pages settings." },
-        { id: 4, app: "TickTick", title: "Today", space: "Full Screen", fullScreen: true, color: "#38BDF8", note: "Review Peek zoom animation and ship SnapSwitch v1.1.1." },
-        { id: 5, app: "Finder", title: "Downloads", space: "Desktop 2", fullScreen: false, color: "#60A5FA", note: "Recent archives and exported DMG images." },
-        { id: 6, app: "SnapSwitch", title: "SnapSwitch Settings", space: "Desktop 1", fullScreen: false, color: "#A78BFA", note: "Accessibility granted, Start at Login enabled, Cmd-Tab active." }
-      ];
-
-      let openWindows = initialWindows.map(w => ({ ...w }));
-      let windows = openWindows;
-      const pins = new Map();
-      let selected = 1;
-      let peeking = false;
-
-      const demoEl = document.getElementById("switcherDemo");
-      const gridEl = document.getElementById("demoGrid");
-      const statusEl = document.getElementById("demoStatus");
-      const peekEl = document.getElementById("peekOverlay");
-      const peekDot = document.getElementById("peekDot");
-      const peekTitle = document.getElementById("peekTitle");
-      const peekBadge = document.getElementById("peekBadge");
-      const peekDesc = document.getElementById("peekDescription");
-
-      const search = document.getElementById("demoSearch");
-      const pinBtn = demoEl.querySelector('[data-action="pin"]');
-      const searchBtn = demoEl.querySelector('[data-action="search"]');
-
-      function digits() {
-        const free = [1,2,3,4,5,6,7,8,9].filter(n => !pins.has(n));
-        return openWindows.map(win => [...pins].find(([, id]) => win.id === id)?.[0] ?? free.shift());
-      }
-
-      function matchScore(win, term) {
-        if (term === "/full") return win.fullScreen ? 1 : 0;
-        if (term === "/min") return win.minimized ? 1 : 0;
-        if (term === "/hidden") return win.hidden ? 1 : 0;
-        if (/^#\d+$/.test(term)) return win.space === "Desktop " + term.slice(1) ? 1 : 0;
-        const appOnly = term.startsWith("@");
-        const q = appOnly ? term.slice(1) : term;
-        return Math.max(...(appOnly ? [win.app] : [win.app, win.title]).map(value => {
-          const text = value.toLowerCase();
-          if (text === q) return 8;
-          if (text.startsWith(q)) return 4;
-          if (text.includes(q)) return 2;
-          let start = 0;
-          for (const c of q) {
-            start = text.indexOf(c, start) + 1;
-            if (!start) return 0;
-          }
-          return 1;
-        }));
-      }
-
-      function filterWindows() {
-        const terms = search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
-        windows = openWindows.map(win => {
-          const scores = terms.map(term => matchScore(win, term));
-          return {win, score: scores.includes(0) ? -1 : scores.reduce((a,b) => a+b, 0)};
-        }).filter(x => x.score >= 0).sort((a,b) => b.score - a.score).map(x => x.win);
-        selected = 0;
-        render();
-      }
-
-      function toggleSearch() {
-        peeking = false;
-        search.hidden = !search.hidden;
-        searchBtn.setAttribute("aria-expanded", String(!search.hidden));
-        searchBtn.textContent = search.hidden ? "/ Search" : "Esc Exit search";
-        search.value = "";
-        filterWindows();
-        (search.hidden ? demoEl : search).focus({preventScroll:true});
-      }
-      search.addEventListener("input", filterWindows);
-
-      function updateStatus(msg) {
-        statusEl.textContent = msg;
-      }
-
-      function renderPeek() {
-        const current = windows[selected];
-        if (!peeking || !current) {
-          peekEl.hidden = true;
-          return;
-        }
-        peekEl.hidden = false;
-        peekDot.style.background = current.color;
-        peekTitle.textContent = current.app + " — " + current.title;
-        peekBadge.textContent = current.minimized ? "Minimized" : (current.hidden ? "Hidden" : current.space);
-        peekDesc.textContent = current.note;
-      }
-
-      const dockEl = document.getElementById("demoDock");
-      function renderDock() {
-        const apps = initialWindows.filter(app => !openWindows.some(w => w.id === app.id))
-          .sort((a, b) => a.app.localeCompare(b.app));
-        dockEl.hidden = !apps.length || !search.hidden;
-        dockEl.replaceChildren();
-        for (const app of apps) {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.title = "Reopen " + app.app;
-          button.setAttribute("aria-label", button.title);
-          const icon = document.createElement("span");
-          icon.style.background = app.color;
-          icon.textContent = app.app.charAt(0);
-          button.appendChild(icon);
-          button.addEventListener("click", () => {
-            openWindows.unshift({ ...app });
-            windows = openWindows;
-            selected = 0;
-            peeking = false;
-            render("Reopened " + app.app);
-            gridEl.firstElementChild.focus({preventScroll:true});
-          });
-          dockEl.appendChild(button);
-        }
-      }
-
-      function render(message) {
-        renderDock();
-        const restoreFocus = gridEl.contains(document.activeElement);
-        const numbers = digits();
-        const isPinned = [...pins.values()].includes(windows[selected]?.id);
-        pinBtn.setAttribute("aria-pressed", String(isPinned));
-        pinBtn.textContent = isPinned ? "P Unpin" : "P Pin";
-        pinBtn.disabled = !search.hidden || !windows.length;
-        document.getElementById("demoHint").textContent = search.hidden
-          ? "Press 1–9 to jump" : "↑ ↓ to select · Esc to exit search";
-        gridEl.innerHTML = "";
-        if (windows.length === 0) {
-          peeking = false;
-          renderPeek();
-          updateStatus(openWindows.length ? "No matching windows. Try @finder or /full." : "Click an app icon to reopen its window or Reset to restore all.");
-          if (restoreFocus) demoEl.focus({preventScroll:true});
-          return;
-        }
-        if (selected >= windows.length) selected = windows.length - 1;
-        if (selected < 0) selected = 0;
-
-        windows.forEach((win, idx) => {
-          const card = document.createElement("button");
-          card.type = "button";
-          card.className = "hud-card" + ((win.hidden || win.minimized) ? " is-hidden" : "");
-          card.setAttribute("role", "option");
-          card.setAttribute("aria-selected", idx === selected ? "true" : "false");
-
-          const number = numbers[openWindows.indexOf(win)];
-          const pinned = pins.get(number) === win.id;
-          card.setAttribute("aria-label", [win.app, win.title, win.space, pinned ? "Pinned to " + number : ""].join(" "));
-          const badgeChar = win.minimized ? "−" : (win.hidden ? "h" : (win.fullScreen ? "+" : ""));
-          const badgeHtml = badgeChar ? `<span class="hud-state">${badgeChar}</span>` : "";
-
-          card.innerHTML = `
-            <div class="hud-card-head">
-              <span class="app-dot" style="background:${win.color}"></span>
-              <span class="hud-title">${win.title}</span>
-              ${badgeHtml}
-            </div>
-            <div class="hud-preview">
-              <div class="mock-cols">
-                <div class="mock-rail"></div>
-                <div class="mock-pane">
-                  <div class="mock-line accent"></div>
-                  <div class="mock-line med"></div>
-                  <div class="mock-line short"></div>
-                  <div class="mock-line med"></div>
-                </div>
-              </div>
-              ${search.hidden ? '<span class="num-badge' + (pinned ? ' pinned' : '') + '">' + number + '</span>' : ''}
-            </div>
-          `;
-
-          card.addEventListener("click", () => {
-            selected = idx;
-            render(`Selected: ${win.app} — ${win.title}`);
-          });
-          gridEl.appendChild(card);
-        });
-
-        renderPeek();
-        if (restoreFocus) gridEl.children[selected].focus({preventScroll:true});
-        const active = windows[selected];
-        updateStatus(message || `Selected: ${active.app} — ${active.title}`);
-      }
-
-      function act(type) {
-        if (type === "reset") {
-          pins.clear();
-          if (!search.hidden) toggleSearch();
-          openWindows = initialWindows.map(w => ({ ...w }));
-          windows = openWindows;
-          selected = 1;
-          peeking = false;
-          render("Reset demo windows.");
-          return;
-        }
-        if (type === "search") { toggleSearch(); return; }
-        if (windows.length === 0) return;
-
-        const current = windows[selected];
-        if (type === "pin" && search.hidden) {
-          const slot = [...pins].find(([, id]) => id === current.id)?.[0];
-          if (slot) {
-            pins.delete(slot);
-            render("Unpinned " + current.app);
-          } else {
-            const free = [1,2,3,4,5,6,7,8,9].find(n => !pins.has(n));
-            pins.set(free, current.id);
-            render(current.app + " pinned to " + free);
-          }
-        } else if (type === "next") {
-          selected = (selected + 1) % windows.length;
-          render();
-        } else if (type === "prev") {
-          selected = (selected - 1 + windows.length) % windows.length;
-          render();
-        } else if (type === "peek") {
-          peeking = !peeking;
-          render(peeking ? `Peeking at ${current.app}` : "Closed Peek");
-        } else if (type === "close") {
-          peeking = false;
-          openWindows = openWindows.filter(w => w !== current);
-          windows.splice(selected, 1);
-          selected = Math.max(0, Math.min(selected, windows.length - 1));
-          render(search.hidden ? `Closed ${current.app}. Click its icon to reopen.` : `Closed ${current.app}.`);
-        } else if (type === "hide") {
-          if (current.fullScreen && !current.hidden) {
-            render(`Beep: macOS cannot hide native full-screen app (${current.app})`);
-          } else {
-            current.hidden = !current.hidden;
-            render(`${current.hidden ? "Hidden" : "Unhidden"}: ${current.app}`);
-          }
-        } else if (type === "min") {
-          if (current.fullScreen && !current.minimized) {
-            render(`Beep: macOS cannot minimize native full-screen window (${current.app})`);
-          } else {
-            current.minimized = !current.minimized;
-            render(`${current.minimized ? "Minimized" : "Restored"}: ${current.app}`);
-          }
-        }
-      }
-
-      document.querySelectorAll("[data-action]").forEach((btn) => {
-        btn.addEventListener("click", () => act(btn.getAttribute("data-action")));
-      });
-
-      demoEl.addEventListener("keydown", (event) => {
-        if (event.metaKey || event.ctrlKey || event.altKey) return;
-        const k = event.key;
-        if (k === "Escape" && !peeking && !search.hidden) {
-          event.preventDefault();
-          toggleSearch();
-          return;
-        }
-        if (k === "Tab") return; // Keep browser focus navigation available.
-        if (event.target === search) {
-          if (k === "ArrowDown" || k === "ArrowUp") {
-            event.preventDefault();
-            act(k === "ArrowDown" ? "next" : "prev");
-          }
-          return;
-        }
-        if (k === " " && event.target.tagName === "BUTTON") return;
-        if (k === "/" && search.hidden) {
-          event.preventDefault();
-          act("search");
-        } else if ((k === "p" || k === "P") && !event.repeat) {
-          event.preventDefault();
-          act("pin");
-        } else if (k === "ArrowRight" || k === "ArrowDown") {
-          event.preventDefault();
-          act("next");
-        } else if (k === "ArrowUp" || k === "ArrowLeft") {
-          event.preventDefault();
-          act("prev");
-        } else if (k === "e" || k === "E" || k === "`" || k === " ") {
-          event.preventDefault();
-          act("peek");
-        } else if (k === "Escape" && peeking) {
-          event.preventDefault();
-          peeking = false;
-          render("Closed Peek");
-        } else if (k === "w" || k === "W") {
-          event.preventDefault();
-          act("close");
-        } else if (k === "h" || k === "H") {
-          event.preventDefault();
-          act("hide");
-        } else if (k === "m" || k === "M") {
-          event.preventDefault();
-          act("min");
-        } else if (/^[1-9]$/.test(k)) {
-          if (!search.hidden) return;
-          const target = digits().indexOf(Number(k));
-          if (target >= 0 && target < windows.length) {
-            event.preventDefault();
-            selected = target;
-            peeking = false;
-            render(`Jumped directly to #${k}: ${windows[target].app}`);
-          }
-        }
-      });
-
-      const copyBtn = document.getElementById("copyBtn");
-      copyBtn.addEventListener("click", async () => {
-        const text = document.getElementById("buildCmd").textContent;
-        try {
-          await navigator.clipboard.writeText(text);
-          copyBtn.textContent = "Copied";
-          setTimeout(() => { copyBtn.textContent = "Copy commands"; }, 1600);
-        } catch {
-          copyBtn.textContent = "Select text to copy";
-          setTimeout(() => { copyBtn.textContent = "Copy commands"; }, 2000);
-        }
-      });
-
-      render();
-    })();
-  </script>
 </body>
 </html>

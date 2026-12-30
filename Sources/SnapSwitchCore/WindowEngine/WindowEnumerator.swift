@@ -376,7 +376,7 @@ public enum WindowEnumerator {
             )
         }
 
-        let filtered = WindowFilter.filter(
+        let filtered = WindowFilter.filterWithOwners(
             candidates: candidates,
             config: config,
             excludedPID: excludedPID,
@@ -386,13 +386,11 @@ public enum WindowEnumerator {
         )
 
         return SnapshotResult(
-            windows: filtered,
+            windows: filtered.windows,
             displays: displays,
             activeSpaceID: activeSpaceID,
             elapsedMilliseconds: elapsedMs(from: start),
-            ownersAcrossSpaces: Set(candidates.lazy.filter {
-                !$0.spaceIDs.isEmpty || $0.isMinimized || $0.isHiddenApp || $0.hasAXStandardSubrole
-            }.map(\.pid))
+            ownersAcrossSpaces: filtered.owners
         )
     }
 

@@ -65,7 +65,7 @@ cp "$BIN_PATH" "$MACOS_DIR/SnapSwitch"
 chmod +x "$MACOS_DIR/SnapSwitch"
 cp "$ROOT_DIR/Packaging/Info.plist" "$CONTENTS_DIR/Info.plist"
 if [[ "$BUILD_CONFIG" == "debug" ]]; then
-  plutil -replace CFBundleVersion -string "10d1" "$CONTENTS_DIR/Info.plist"
+  plutil -replace CFBundleVersion -string "12d1" "$CONTENTS_DIR/Info.plist"
 fi
 if [[ -f "$ROOT_DIR/Packaging/AppIcon.icns" ]]; then
   cp "$ROOT_DIR/Packaging/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"

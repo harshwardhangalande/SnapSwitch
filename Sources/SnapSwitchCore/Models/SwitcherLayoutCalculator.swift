@@ -49,6 +49,11 @@ public enum SwitcherLayoutCalculator {
     public static let maxVisibleGridRows: Int = 3
     public static let footerHeight: CGFloat = 22
 
+    public static func applicationIconSize(in frame: CGRect) -> CGFloat {
+        // Fit a 112 pt icon inside the existing 120 pt card, or 44 pt in a list row.
+        max(0, min(112, min(frame.width, frame.height) - 8))
+    }
+
     public static func cardWidth(forWindowBounds bounds: CGRect) -> CGFloat {
         let rawAspect: CGFloat
         if bounds.width > 10 && bounds.height > 10 {

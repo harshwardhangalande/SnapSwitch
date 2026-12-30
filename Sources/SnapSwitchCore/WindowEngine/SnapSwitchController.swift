@@ -699,7 +699,16 @@ public final class SnapSwitchController {
             Task { @MainActor [weak self] in
                 let closed = await WindowActivator.closeWindow(target)
                 guard let self, closed, self.sessionNumber == session, self.stateMachine.isVisible else { return }
-                self.orderedCache.removeAll { $0.id == target.id }
+                // Re-evaluate ownership after the last window closes. AX can
+                // acknowledge a close before the window disappears or prompts to save.
+                for delay in [0, 60, 160] {
+                    if delay > 0 { try? await Task.sleep(for: .milliseconds(delay)) }
+                    guard self.sessionNumber == session, self.stateMachine.isVisible else { return }
+                    self.refreshSnapshotSync(fetchAXInBackground: false)
+                    if !self.orderedCache.contains(where: { $0.id == target.id && $0.pid == target.pid }) {
+                        break
+                    }
+                }
                 self.applyUpdatedSessionWindows(self.scopedWindows())
             }
 

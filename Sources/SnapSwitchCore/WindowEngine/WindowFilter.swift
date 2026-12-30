@@ -102,6 +102,20 @@ public enum WindowFilter {
         activeSpaceID: SpaceID?,
         activeDisplaySpaceIDs: Set<SpaceID>
     ) -> [WindowItem] {
+        filterWithOwners(candidates: candidates, config: config, excludedPID: excludedPID,
+                         excludedWindowIDs: excludedWindowIDs, activeSpaceID: activeSpaceID,
+                         activeDisplaySpaceIDs: activeDisplaySpaceIDs).windows
+    }
+
+    static func filterWithOwners(
+        candidates: [RawWindowCandidate],
+        config: SwitcherConfig,
+        excludedPID: pid_t,
+        excludedWindowIDs: Set<WindowID> = [],
+        activeSpaceID: SpaceID?,
+        activeDisplaySpaceIDs: Set<SpaceID>
+    ) -> (windows: [WindowItem], owners: Set<pid_t>) {
+        var owners: Set<pid_t> = []
         let valid = candidates.filter { c in
             guard isStructuralCandidate(
                 id: c.id,
@@ -124,16 +138,19 @@ public enum WindowFilter {
                 return false
             }
 
+            // A window on no Space is meaningful if hidden, minimized, confirmed standard AX window,
+            // or one of SnapSwitch's own titled utility windows.
+            if c.spaceIDs.isEmpty && !c.isHiddenApp && !c.isMinimized && !c.hasAXStandardSubrole && c.pid != excludedPID {
+                return false
+            }
+
+            // A toolbar or helper cannot suppress a Dock icon. A genuine window
+            // on another Space or excluded by display preferences still owns its app.
+            owners.insert(c.pid)
             if !config.includeHiddenApps && c.isHiddenApp {
                 return false
             }
             if !config.includeMinimizedWindows && c.isMinimized {
-                return false
-            }
-
-            // A window on no Space is meaningful if hidden, minimized, confirmed standard AX window,
-            // or one of SnapSwitch's own titled utility windows.
-            if c.spaceIDs.isEmpty && !c.isHiddenApp && !c.isMinimized && !c.hasAXStandardSubrole && c.pid != excludedPID {
                 return false
             }
 
@@ -210,7 +227,7 @@ public enum WindowFilter {
             )
         }
 
-        return items
+        return (items, owners)
     }
 
     private struct WindowGroupKey: Hashable {

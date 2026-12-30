@@ -14,7 +14,9 @@ public struct WindowItem: Sendable, Equatable, Identifiable {
     public let isOnScreen: Bool
     // An app-only item has a session identity for selection, never a WindowServer target.
     let applicationLaunchDate: Date?
-    public var isApplicationOnly: Bool { applicationLaunchDate != nil }
+    // A Finder launcher has no running process, so it cannot accept process actions.
+    var isFinderLauncher: Bool { pid == 0 && bundleIdentifier == DockApplication.finderID && applicationLaunchDate == nil }
+    public var isApplicationOnly: Bool { applicationLaunchDate != nil || isFinderLauncher }
 
     public init(
         id: WindowID,

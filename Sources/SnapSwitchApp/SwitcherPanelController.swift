@@ -371,7 +371,11 @@ final class SwitcherPanelController {
         if let cached = iconCache[key] {
             return cached
         }
-        let runningApp = NSRunningApplication(processIdentifier: item.pid)
+        let runningApp = item.pid > 0 ? NSRunningApplication(processIdentifier: item.pid) : nil
+        if item.isApplicationOnly, let icon = runningApp?.icon, icon.isValid {
+            iconCache[key] = icon
+            return icon
+        }
         if let bundleURL = runningApp?.bundleURL {
             let icon = NSWorkspace.shared.icon(forFile: bundleURL.path)
             if !icon.representations.isEmpty {

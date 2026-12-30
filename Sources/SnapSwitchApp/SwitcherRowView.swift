@@ -42,7 +42,7 @@ final class SwitcherRowView: NSView {
         layer?.borderWidth = 2
 
         if item.isApplicationOnly {
-            installApplicationIcon(icon, name: item.appName, size: 32)
+            installApplicationIcon(icon, name: item.appName, size: SwitcherLayoutCalculator.applicationIconSize(in: frame))
             updateSelectionAppearance()
             return
         }
@@ -253,7 +253,7 @@ final class SwitcherThumbnailCardView: NSView {
         layer?.borderWidth = 3.0
 
         if item.isApplicationOnly {
-            installApplicationIcon(icon, name: item.appName, size: min(80, min(frame.width, frame.height) * 0.64))
+            installApplicationIcon(icon, name: item.appName, size: SwitcherLayoutCalculator.applicationIconSize(in: frame))
             updateSelectionAppearance()
             return
         }

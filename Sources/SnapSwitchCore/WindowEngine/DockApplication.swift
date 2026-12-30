@@ -4,17 +4,29 @@ struct DockApplication {
     let pid: pid_t
     let name: String
     let bundleID: String?
-    let launched: Date
+    let launched: Date?
     let hidden: Bool
 
+    static let finderID = "com.apple.finder"
+
     @MainActor static func running() -> [DockApplication] {
-        NSWorkspace.shared.runningApplications.compactMap { app in
+        let workspace = NSWorkspace.shared
+        var apps = workspace.runningApplications.compactMap { app -> DockApplication? in
             guard app.activationPolicy == .regular, app.isFinishedLaunching, !app.isTerminated,
                   app.processIdentifier != ProcessInfo.processInfo.processIdentifier,
                   let name = app.localizedName, let launched = app.launchDate else { return nil }
             return DockApplication(pid: app.processIdentifier, name: name, bundleID: app.bundleIdentifier,
                                    launched: launched, hidden: app.isHidden)
         }
+        // Finder has a permanent Dock entry, even when no process is registered.
+        // Keep it launchable without launching it just to populate the switcher.
+        if !apps.contains(where: { $0.bundleID == finderID }),
+           let url = workspace.urlForApplication(withBundleIdentifier: finderID) {
+            let name = FileManager.default.displayName(atPath: url.path)
+            apps.append(DockApplication(pid: 0, name: (name as NSString).deletingPathExtension,
+                                        bundleID: finderID, launched: nil, hidden: false))
+        }
+        return apps
     }
 
     // Check owners before scope, hidden/minimized and profile filters are applied.
@@ -22,10 +34,13 @@ struct DockApplication {
                       config: SwitcherConfig) -> [WindowItem] {
         var taken = Set(windows.map(\.id))
         var represented = owners.union(windows.map(\.pid))
-        var bundles = Set(apps.compactMap { owners.contains($0.pid) ? $0.bundleID : nil })
+        var bundles = Set(windows.compactMap(\.bundleIdentifier))
+        bundles.formUnion(apps.compactMap { owners.contains($0.pid) ? $0.bundleID : nil })
         var result: [WindowItem] = []
         for app in apps.sorted(by: { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) {
-            guard app.pid > 0, !app.hidden || config.includeHiddenApps,
+            let finderLauncher = app.pid == 0 && app.bundleID == finderID && app.launched == nil
+            guard finderLauncher || (app.pid > 0 && app.launched != nil),
+                  !app.hidden || config.includeHiddenApps,
                   config.options.rules[app.bundleID ?? ""]?.grouping != .excluded,
                   represented.insert(app.pid).inserted else { continue }
             if let bundle = app.bundleID, !bundles.insert(bundle).inserted { continue }
@@ -47,6 +62,11 @@ struct DockApplication {
 
     // Opening an existing app delivers its standard reopen event, like clicking the Dock.
     @MainActor static func reopen(_ item: WindowItem) {
+        if item.isFinderLauncher {
+            // Launching Finder alone can leave only the desktop visible.
+            NSWorkspace.shared.open(FileManager.default.homeDirectoryForCurrentUser)
+            return
+        }
         guard let app = resolve(item) else { return }
         if app.isHidden { app.unhide() }
         guard let url = app.bundleURL else { _ = app.activate(); return }

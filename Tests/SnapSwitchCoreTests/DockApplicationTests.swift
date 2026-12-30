@@ -26,6 +26,57 @@ struct DockApplicationTests {
         #expect(grid.itemFrames[2].minX > grid.itemFrames[1].maxX)
     }
 
+    @Test func windowlessIconsUseMoreOfTheExistingFrame() {
+        let grid = CGRect(x: 0, y: 0, width: 120, height: 162)
+        let row = CGRect(x: 0, y: 0, width: 560, height: 52)
+        #expect(SwitcherLayoutCalculator.applicationIconSize(in: grid) == 112)
+        #expect(SwitcherLayoutCalculator.applicationIconSize(in: row) == 44)
+    }
+
+    @MainActor @Test func finderIsAvailableWithoutAProcessAndRespectsExclusions() throws {
+        let finder = DockApplication(pid: 0, name: "Finder", bundleID: DockApplication.finderID,
+                                     launched: nil, hidden: false)
+        let apps = [finder, app(8, "Notes")]
+        let icons = DockApplication.icons(apps, owners: [], windows: [], config: .default)
+        #expect(icons.map(\.appName) == ["Finder", "Notes"])
+        let launcher = try #require(icons.first)
+        #expect(launcher.isApplicationOnly && launcher.isFinderLauncher)
+        #expect(!WindowActivator.isAvailable(launcher))
+        #expect(DockApplication.resolve(launcher) == nil)
+        let folder = WindowItem(id: 100, pid: 10, appName: "Finder", bundleIdentifier: DockApplication.finderID,
+                                title: "Folder", bounds: .zero, spaceIDs: [1])
+        #expect(DockApplication.icons(apps, owners: [], windows: [folder], config: .default).map(\.appName) == ["Notes"])
+        var config = SwitcherConfig.default
+        config.options.rules[DockApplication.finderID, default: .init()].grouping = .excluded
+        #expect(DockApplication.icons(apps, owners: [], windows: [], config: config).map(\.appName) == ["Notes"])
+    }
+
+    @Test func runningFinderAndOtherAppsIgnoreHelpersButKeepOffSpaceAndMinimizedOwners() {
+        let apps = [DockApplication(pid: 5, name: "Finder", bundleID: DockApplication.finderID,
+                                    launched: Date(), hidden: false),
+                    app(6, "Browser"), app(7, "Mail"), app(8, "Notes")]
+        func candidate(_ index: Int, layer: Int = 0, height: CGFloat = 600,
+                       minimized: Bool = false) -> RawWindowCandidate {
+            let app = apps[index]
+            return RawWindowCandidate(id: WindowID(index + 1), pid: app.pid, ownerName: app.name,
+                                      bundleIdentifier: app.bundleID, title: "", layer: layer,
+                                      bounds: CGRect(x: 0, y: 0, width: 1440, height: height),
+                                      isOnScreen: false, isRegularApp: true, isMinimized: minimized, spaceIDs: [2])
+        }
+        var config = SwitcherConfig.default
+        config.spaceScope = .currentSpace
+        config.includeMinimizedWindows = false
+        let result = WindowFilter.filterWithOwners(
+            candidates: [candidate(0, layer: Int(CGWindowLevelForKey(.desktopWindow))), candidate(1, height: 117),
+                         candidate(2), candidate(3, minimized: true)],
+            config: config, excludedPID: 99, activeSpaceID: 1, activeDisplaySpaceIDs: [1, 2])
+        #expect(result.windows.isEmpty)
+        #expect(result.owners == [7, 8])
+        let icons = DockApplication.icons(apps, owners: result.owners, windows: result.windows, config: config)
+        #expect(icons.map(\.appName) == ["Browser", "Finder"])
+        #expect(icons.last?.isFinderLauncher == false)
+    }
+
     @Test func hiddenAndExcludedAppsRespectRules() {
         var config = SwitcherConfig.default
         config.includeHiddenApps = false
@@ -63,7 +114,7 @@ struct DockApplicationTests {
     let app = try await NSWorkspace.shared.openApplication(at: fixture, configuration: options)
     defer {
         if app.isActive { _ = original?.activate() }
-        _ = app.terminate()
+        if !app.isTerminated { _ = app.terminate() }
     }
     try await Task.sleep(for: .seconds(1))
     func entries() -> [WindowItem] {
@@ -78,4 +129,39 @@ struct DockApplicationTests {
     try await Task.sleep(for: .seconds(1.5))
     let after = entries()
     #expect(after.count == 1 && after.first?.isApplicationOnly == false)
+    // terminate() returns before the app disappears from the workspace. Don't
+    // let a retiring fixture enter the next test's running-app snapshot.
+    if app.isActive { _ = original?.activate() }
+    _ = app.terminate()
+    for _ in 0..<60 {
+        if NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty { break }
+        try await Task.sleep(for: .milliseconds(50))
+    }
+    #expect(NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty)
+}
+
+// Inspect app identities only. No focus changes, screenshots or window titles.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["SNAPSWITCH_DOCK_AUDIT"] == "1"))
+@MainActor func dockInventoryIntegration() throws {
+    let apps = DockApplication.running()
+    let snapshot = WindowEnumerator.enumerate(config: .default)
+    let owners = try #require(snapshot.ownersAcrossSpaces)
+    let icons = DockApplication.icons(apps, owners: owners, windows: snapshot.windows, config: .default)
+    let entries = snapshot.windows + icons
+    let ids = Set(NSWorkspace.shared.runningApplications.filter {
+        $0.activationPolicy == .regular && $0.isFinishedLaunching && !$0.isTerminated
+            && $0.processIdentifier != ProcessInfo.processInfo.processIdentifier
+    }.compactMap(\.bundleIdentifier)).union([DockApplication.finderID])
+    for id in ids.sorted() {
+        let found = entries.filter { $0.bundleIdentifier == id }
+        let iconCount = found.filter(\.isApplicationOnly).count
+        let windowCount = found.count - iconCount
+        print("Dock audit \(id) windows=\(windowCount) icons=\(iconCount)")
+        #expect(iconCount == (windowCount == 0 ? 1 : 0))
+        if let icon = found.first, icon.isApplicationOnly {
+            if !icon.isFinderLauncher { #expect(DockApplication.resolve(icon) != nil) }
+            let url = try #require(NSWorkspace.shared.urlForApplication(withBundleIdentifier: id))
+            #expect(NSWorkspace.shared.icon(forFile: url.path).isValid)
+        }
+    }
 }
