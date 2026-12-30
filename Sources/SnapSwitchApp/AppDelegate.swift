@@ -132,7 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SwitcherUIDelegate {
             screenTarget: controller.config.screenTarget,
             screenRecordingGranted: screenRecordingGranted,
             screenRecordingNeedsRelaunch: perms.screenRecordingNeedsRelaunch,
-            seedImage: panelController.cachedDisplayedThumbnail(for: window.id),
+            seedImage: panelController.cachedDisplayedThumbnail(for: window),
             isPrivacyBlurred: controller.shouldBlurThumbnail(for: window),
             sourceRectInScreen: panelController.selectedCardScreenFrame(),
             relativeToSwitcherWindowNumber: panelController.windowNumber

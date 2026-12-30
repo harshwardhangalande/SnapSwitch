@@ -142,7 +142,7 @@ final class PeekPanelController {
         loadTask = Task { @MainActor [weak self, weak controller] in
             guard let self, let controller else { return }
             if seedImage == nil,
-               let cached = await controller.cachedThumbnailIfReady(for: targetID, expectedBounds: item.bounds) {
+               let cached = await controller.cachedThumbnailIfReady(for: item) {
                 guard !Task.isCancelled, self.currentWindowID == targetID else { return }
                 self.setPreviewImage(cached)
             }
@@ -164,6 +164,7 @@ final class PeekPanelController {
         isShowing = false
         guard wasVisible else {
             panel.orderOut(nil)
+            previewImageView.image = nil
             return
         }
 
@@ -173,6 +174,7 @@ final class PeekPanelController {
             effectView.layer?.removeAllAnimations()
             resetVisualState()
             panel.orderOut(nil)
+            previewImageView.image = nil
             return
         }
 
@@ -192,6 +194,7 @@ final class PeekPanelController {
                 self.effectView.layer?.removeAllAnimations()
                 self.resetVisualState()
                 self.panel.orderOut(nil)
+                self.previewImageView.image = nil
             }
         }
 

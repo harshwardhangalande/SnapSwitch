@@ -59,7 +59,7 @@ public enum ScreenShareDetector {
             RunningAppDescriptor(
                 pid: $0.processIdentifier,
                 bundleIdentifier: $0.bundleIdentifier,
-                name: $0.localizedName ?? ""
+                name: "" // Detection depends only on PID and bundle ID.
             )
         }
 
@@ -70,13 +70,14 @@ public enum ScreenShareDetector {
                   let layer = entry[kCGWindowLayer as String] as? Int else {
                 return nil
             }
-            let ownerName = entry[kCGWindowOwnerName as String] as? String ?? ""
+            guard pid != selfPID else { return nil }
             let title = entry[kCGWindowName as String] as? String ?? ""
+            guard !title.isEmpty else { return nil }
             let boundsDict = entry[kCGWindowBounds as String] as? NSDictionary
             let bounds = boundsDict.flatMap { CGRect(dictionaryRepresentation: $0) } ?? .zero
             return OnScreenWindowDescriptor(
                 pid: pid,
-                ownerName: ownerName,
+                ownerName: "",
                 title: title,
                 layer: layer,
                 bounds: bounds

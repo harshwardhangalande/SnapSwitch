@@ -6,11 +6,13 @@ import Foundation
 
 public struct AXWindowMetadata: Sendable, Equatable {
     public let id: WindowID
+    public let ownerPID: pid_t?
     public let title: String
     public let isMinimized: Bool
     public let subrole: String?
 
-    public init(id: WindowID, title: String, isMinimized: Bool, subrole: String?) {
+    public init(id: WindowID, title: String, isMinimized: Bool, subrole: String?, ownerPID: pid_t? = nil) {
+        self.ownerPID = ownerPID
         self.id = id
         self.title = title
         self.isMinimized = isMinimized
@@ -18,7 +20,42 @@ public struct AXWindowMetadata: Sendable, Equatable {
     }
 }
 
+// NSWorkspace reports application changes but not switches between sibling windows.
+// Register on the metadata actor so an unresponsive application cannot stall input.
+final class WindowFocusObservation: @unchecked Sendable {
+    static let changed = Notification.Name("com.snapswitch.focusedWindowChanged")
+    let pid: pid_t
+    private let observer: AXObserver
+
+    init?(pid: pid_t) {
+        self.pid = pid
+        var ref: AXObserver?
+        let callback: AXObserverCallback = { _, element, _, _ in
+            var owner: pid_t = 0
+            if AXUIElementGetPid(element, &owner) == .success {
+                NotificationCenter.default.post(name: WindowFocusObservation.changed, object: NSNumber(value: owner))
+            }
+        }
+        guard AXObserverCreate(pid, callback, &ref) == .success, let ref else { return nil }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.08)
+        guard AXObserverAddNotification(ref, app, kAXFocusedWindowChangedNotification as CFString, nil) == .success
+        else { return nil }
+        observer = ref
+        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(ref), .commonModes)
+    }
+
+    deinit {
+        CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
+    }
+}
+
 public actor AXMetadataStore {
+    func observeFocus(pid: pid_t) -> WindowFocusObservation? {
+        guard !Task.isCancelled else { return nil }
+        return WindowFocusObservation(pid: pid)
+    }
+
     private var metadataByWindowID: [WindowID: AXWindowMetadata] = [:]
 
     public init() {}
@@ -31,13 +68,21 @@ public actor AXMetadataStore {
         Self.readFocusedWindowID(for: pid)
     }
 
+    func mainWindowID(for pid: pid_t) -> WindowID? {
+        Self.readWindowID(for: pid, attribute: kAXMainWindowAttribute)
+    }
+
     static func readFocusedWindowID(for pid: pid_t) -> WindowID? {
+        readWindowID(for: pid, attribute: kAXFocusedWindowAttribute)
+    }
+
+    private static func readWindowID(for pid: pid_t, attribute: String) -> WindowID? {
         guard AXIsProcessTrusted() else { return nil }
         let appElement = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(appElement, 0.08)
 
         var focusedRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(appElement, kAXFocusedWindowAttribute as CFString, &focusedRef) == .success,
+        guard AXUIElementCopyAttributeValue(appElement, attribute as CFString, &focusedRef) == .success,
               let focusedRef, CFGetTypeID(focusedRef) == AXUIElementGetTypeID() else {
             return nil
         }
@@ -77,6 +122,7 @@ public actor AXMetadataStore {
                     continue
                 }
 
+                AXUIElementSetMessagingTimeout(element, 0.08)
                 let title = copyStringAttribute(element, attribute: kAXTitleAttribute as CFString) ?? ""
                 let subrole = copyStringAttribute(element, attribute: kAXSubroleAttribute as CFString)
                 let minimized = copyBoolAttribute(element, attribute: kAXMinimizedAttribute as CFString) ?? false
@@ -85,7 +131,7 @@ public actor AXMetadataStore {
                     id: wid,
                     title: title,
                     isMinimized: minimized,
-                    subrole: subrole
+                    subrole: subrole, ownerPID: pid
                 )
             }
         }
@@ -117,6 +163,7 @@ public enum WindowEnumerator {
         public let displays: [DisplaySpacesDescriptor]
         public let activeSpaceID: SpaceID?
         public let elapsedMilliseconds: Double
+        let ownersAcrossSpaces: Set<pid_t>?
     }
 
     @MainActor
@@ -138,7 +185,7 @@ public enum WindowEnumerator {
                 windows: [],
                 displays: displays,
                 activeSpaceID: activeSpaceID,
-                elapsedMilliseconds: elapsedMs(from: start)
+                elapsedMilliseconds: elapsedMs(from: start), ownersAcrossSpaces: nil
             )
         }
 
@@ -189,6 +236,7 @@ public enum WindowEnumerator {
 
             let app = runningApp(for: pid)
             let isRegularApp = app?.activationPolicy == .regular
+            guard isRegularApp || pid == excludedPID else { continue }
             let ownerName = app?.localizedName ?? (info[kCGWindowOwnerName as String] as? String) ?? "App"
             let alpha = (info[kCGWindowAlpha as String] as? NSNumber)?.doubleValue ?? 1.0
 
@@ -197,7 +245,7 @@ public enum WindowEnumerator {
                 bounds = CGRect(dictionaryRepresentation: boundsDict as CFDictionary) ?? .zero
             }
 
-            let meta = axMetadata[wid]
+            let meta = axMetadata[wid].flatMap { $0.ownerPID == nil || $0.ownerPID == pid ? $0 : nil }
             if let subrole = meta?.subrole,
                subrole != (kAXStandardWindowSubrole as String) && subrole != (kAXDialogSubrole as String) {
                 continue
@@ -341,7 +389,10 @@ public enum WindowEnumerator {
             windows: filtered,
             displays: displays,
             activeSpaceID: activeSpaceID,
-            elapsedMilliseconds: elapsedMs(from: start)
+            elapsedMilliseconds: elapsedMs(from: start),
+            ownersAcrossSpaces: Set(candidates.lazy.filter {
+                !$0.spaceIDs.isEmpty || $0.isMinimized || $0.isHiddenApp || $0.hasAXStandardSubrole
+            }.map(\.pid))
         )
     }
 

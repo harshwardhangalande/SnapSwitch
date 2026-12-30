@@ -179,7 +179,8 @@ public struct HotkeyStateMachine: Sendable, Equatable {
                                      afterAction: Bool = false) -> Bool {
         guard let index = selectedIndex, old.indices.contains(index), !new.isEmpty else { return false }
         let selected = old[index]
-        let next = new.firstIndex { $0.id == selected.id && $0.pid == selected.pid }
+        let next = new.firstIndex { $0.id == selected.id && $0.pid == selected.pid &&
+            $0.applicationLaunchDate == selected.applicationLaunchDate }
         guard next != nil || afterAction else { return false }
         syncWindowCount(new.count, selected: next)
         return true

@@ -8,8 +8,34 @@ public struct MRUTracker: Sendable {
     }
 
     public mutating func recordFocus(windowID: WindowID) {
-        orderedIDs.removeAll(where: { $0 == windowID })
+        guard orderedIDs.first != windowID else { return }
+        if let index = orderedIDs.firstIndex(of: windowID) { orderedIDs.remove(at: index) }
         orderedIDs.insert(windowID, at: 0)
+    }
+
+    /// Promote in place. A quick switch changes one position, not the set of windows.
+    mutating func promote(_ target: WindowItem, in windows: inout [WindowItem]) {
+        guard let index = windows.firstIndex(where: { $0.id == target.id && $0.pid == target.pid }) else { return }
+        recordFocus(windowID: target.id)
+        if index > 0 {
+            let item = windows.remove(at: index)
+            windows.insert(item, at: 0)
+        }
+    }
+
+    // An inactive app can still identify its main document. Resolve it in the
+    // rebuilt cache without displacing the incoming app or a minimized target.
+    mutating func reconcileDeparture(_ previous: WindowItem, mainID: WindowID, in windows: inout [WindowItem]) {
+        guard windows.count > 2, windows[1] == previous, windows[0].pid != previous.pid,
+              previous.isOnScreen, !previous.isMinimized, !previous.isHidden,
+              let space = previous.primarySpaceID, mainID != previous.id,
+              let index = windows.firstIndex(where: {
+                  $0.pid == previous.pid && $0.id == mainID && $0.isOnScreen
+                      && !$0.isMinimized && !$0.isHidden && $0.primarySpaceID == space
+              }), index > 1, orderedIDs.indices.contains(index), orderedIDs[index] == mainID,
+              orderedIDs[1] == previous.id else { return }
+        orderedIDs.insert(orderedIDs.remove(at: index), at: 1)
+        windows.insert(windows.remove(at: index), at: 1)
     }
 
     public mutating func recordFocusedApplication(pid: pid_t, among windows: [WindowItem]) {

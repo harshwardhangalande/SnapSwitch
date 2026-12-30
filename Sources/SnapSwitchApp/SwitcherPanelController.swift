@@ -17,7 +17,12 @@ final class SwitcherPanelController {
     private var rowViews: [SwitcherRowView] = []
     private var cardViews: [SwitcherThumbnailCardView] = []
     private var iconCache: [String: NSImage] = [:]
-    private var lastDisplayedThumbnails: [WindowID: CGImage] = [:]
+    private struct DisplayedThumbnail {
+        let owner: pid_t
+        let bounds: CGSize
+        let image: CGImage
+    }
+    private var lastDisplayedThumbnails: [WindowID: DisplayedThumbnail] = [:]
     private var thumbnailLoadTask: Task<Void, Never>?
     private var screenRecordingNeedsRelaunch = false
     private var currentSelectedIndex: Int = 0
@@ -48,8 +53,10 @@ final class SwitcherPanelController {
         return panel.convertToScreen(inWindow)
     }
 
-    func cachedDisplayedThumbnail(for windowID: WindowID) -> CGImage? {
-        lastDisplayedThumbnails[windowID]
+    func cachedDisplayedThumbnail(for item: WindowItem) -> CGImage? {
+        guard let cached = lastDisplayedThumbnails[item.id],
+              cached.owner == item.pid, cached.bounds == item.bounds.size else { return nil }
+        return cached.image
     }
 
     init(controller: SnapSwitchController) {
@@ -108,6 +115,12 @@ final class SwitcherPanelController {
         thumbnailLoadTask?.cancel()
         thumbnailLoadTask = nil
         panel.orderOut(nil)
+        // Hidden panels need no second image cache or retained thumbnail views.
+        lastDisplayedThumbnails.removeAll()
+        documentView.subviews.forEach { $0.removeFromSuperview() }
+        cardViews.removeAll()
+        rowViews.removeAll()
+        if iconCache.count > 64 { iconCache.removeAll() }
     }
 
     // MARK: - Setup & Layout
@@ -227,9 +240,7 @@ final class SwitcherPanelController {
 
         case .thumbnails:
             let activeIDs = Set(windows.map(\.id))
-            if lastDisplayedThumbnails.count > 96 {
-                lastDisplayedThumbnails = lastDisplayedThumbnails.filter { activeIDs.contains($0.key) }
-            }
+            lastDisplayedThumbnails = lastDisplayedThumbnails.filter { activeIDs.contains($0.key) }
             for (index, item) in windows.enumerated() {
                 let cardFrame = geometry.itemFrames[index]
                 let card = SwitcherThumbnailCardView(
@@ -247,7 +258,7 @@ final class SwitcherPanelController {
                     lastDisplayedThumbnails[item.id] = nil
                 } else if controller?.shouldBlurThumbnail(for: item) == true {
                     card.setPrivacyBlurred(true)
-                } else if screenRecordingGranted, let cached = lastDisplayedThumbnails[item.id] {
+                } else if screenRecordingGranted, let cached = cachedDisplayedThumbnail(for: item) {
                     card.setPreviewImage(cached)
                 }
                 card.isSelected = (index == selectedIndex)
@@ -274,7 +285,7 @@ final class SwitcherPanelController {
             }
             card.setPreviewImage(blurred, isPrivacyBlurred: true)
         } else {
-            lastDisplayedThumbnails[item.id] = image
+            lastDisplayedThumbnails[item.id] = DisplayedThumbnail(owner: item.pid, bounds: item.bounds.size, image: image)
             card.setPreviewImage(image)
         }
     }
@@ -291,7 +302,7 @@ final class SwitcherPanelController {
                 guard !Task.isCancelled else { return }
                 guard controller.captureAllowed(item) else { continue }
                 if !controller.shouldBlurThumbnail(for: item),
-                   let cached = await controller.cachedThumbnailIfReady(for: item.id, expectedBounds: item.bounds) {
+                   let cached = await controller.cachedThumbnailIfReady(for: item) {
                     guard !Task.isCancelled else { return }
                     self.displayThumbnail(cached, for: item, index: index)
                 } else {

@@ -30,12 +30,26 @@ public actor ThumbnailCache {
 
     private var entries: [WindowID: CacheEntry] = [:]
     private var protectedIDs: Set<WindowID> = []
+    private var owners: [WindowID: pid_t] = [:]
+    private var bytes = 0
+    private var consecutiveEmptyBatches = 0
+
+    // CGWindowIDs can be recycled. Discard stale images, including in-flight work,
+    // before a later process can inherit the previous owner's preview.
+    func reconcile(_ windows: [WindowItem], protected: Set<WindowID>) {
+        var next: [WindowID: pid_t] = [:]
+        for item in windows { next[item.id] = item.pid }
+        for (id, pid) in owners where next[id] != pid { invalidate(windowID: id) }
+        owners = next
+        protect(protected)
+    }
+
+    func cachedBytes() -> Int { bytes }
 
     func protect(_ ids: Set<WindowID>) {
         protectedIDs = ids
         for id in ids {
-            entries[id] = nil
-            inFlightCaptures[id]?.cancel()
+            invalidate(windowID: id)
         }
     }
     private var cachedShareableByID: [WindowID: SCWindow] = [:]
@@ -44,13 +58,15 @@ public actor ThumbnailCache {
     private var inFlightCaptures: [WindowID: Task<CGImage?, Never>] = [:]
     private var captureBlockedForSession = false
 
+    private let maxBytes: Int
     private let maxEntries: Int
     private let maxAgeSeconds: TimeInterval
     private let shareableTTLSeconds: TimeInterval = 0.6
 
-    public init(maxEntries: Int = 96, maxAgeSeconds: TimeInterval = 8.0) {
-        self.maxEntries = maxEntries
-        self.maxAgeSeconds = maxAgeSeconds
+    public init(maxEntries: Int = 96, maxAgeSeconds: TimeInterval = 8.0, maxBytes: Int = 24 * 1024 * 1024) {
+        self.maxBytes = max(0, maxBytes)
+        self.maxEntries = max(0, maxEntries)
+        self.maxAgeSeconds = max(0, maxAgeSeconds)
     }
 
     public func isCaptureBlocked() -> Bool {
@@ -58,11 +74,14 @@ public actor ThumbnailCache {
     }
 
     public func resetCaptureBlock() {
+        consecutiveEmptyBatches = 0
         captureBlockedForSession = false
     }
 
-    public func cachedImage(for windowID: WindowID, expectedBounds: CGRect = .zero) -> CGImage? {
-        guard let entry = entries[windowID] else { return nil }
+    public func cachedImage(for windowID: WindowID, expectedBounds: CGRect = .zero, owner: pid_t? = nil) -> CGImage? {
+        guard !protectedIDs.contains(windowID), owner == nil || owners[windowID] == owner,
+              let entry = entries[windowID], ContinuousClock.now - entry.updatedAt < .seconds(maxAgeSeconds)
+        else { return nil }
         if expectedBounds != .zero && boundsChanged(entry.bounds, expectedBounds) {
             return nil
         }
@@ -74,15 +93,23 @@ public actor ThumbnailCache {
     }
 
     public func invalidate(windowID: WindowID) {
-        entries.removeValue(forKey: windowID)
+        inFlightCaptures.removeValue(forKey: windowID)?.cancel()
+        cachedShareableByID[windowID] = nil
+        evict(windowID)
     }
 
     public func clear() {
         for task in inFlightCaptures.values { task.cancel() }
+        inFlightCaptures.removeAll()
+        shareableFetchTask?.cancel()
+        shareableFetchTask = nil
+        bytes = 0
         entries.removeAll()
+        owners.removeAll()
+        consecutiveEmptyBatches = 0
         cachedShareableByID.removeAll()
         lastShareableFetch = nil
-        captureBlockedForSession = false
+        // Evicting previews under memory pressure must not retry a denied capture.
     }
 
     @discardableResult
@@ -96,7 +123,8 @@ public actor ThumbnailCache {
             )
         }
 
-        let limited = Array(windows.prefix(32))
+        // Warm only the leading MRU cards. The visible panel fetches the rest in priority order.
+        let limited = windows.prefix(8)
         var hadOnScreenAttempt = false
         var freshCaptures = 0
 
@@ -113,7 +141,7 @@ public actor ThumbnailCache {
                 hadOnScreenAttempt = true
             }
             if await thumbnail(
-                for: item.id,
+                for: item.id, owner: item.pid,
                 expectedBounds: item.bounds,
                 isOnScreen: item.isOnScreen,
                 targetWidth: targetWidth
@@ -122,12 +150,9 @@ public actor ThumbnailCache {
             }
         }
 
-        // Trip the circuit breaker if Screen Recording denied capture or returned nothing
-        // for visible on-screen windows (e.g. toggled ON without restarting SnapSwitch).
-        if !Task.isCancelled && !captureBlockedForSession && hadOnScreenAttempt && freshCaptures == 0 && entries.isEmpty {
-            captureBlockedForSession = true
+        if !Task.isCancelled {
+            recordBatch(onScreen: hadOnScreenAttempt, captured: freshCaptures)
         }
-
         return PrefetchResult(
             capturedCount: freshCaptures,
             hadOnScreenAttempt: hadOnScreenAttempt,
@@ -136,16 +161,27 @@ public actor ThumbnailCache {
         )
     }
 
+    func recordBatch(onScreen: Bool, captured: Int) {
+        if captured > 0 { consecutiveEmptyBatches = 0 }
+        else if onScreen && entries.isEmpty {
+            // A single transient empty frame during a Space transition isn't a denial.
+            consecutiveEmptyBatches += 1
+            if consecutiveEmptyBatches >= 3 { captureBlockedForSession = true }
+        }
+    }
+
     public func thumbnail(
-        for windowID: WindowID,
+        for windowID: WindowID, owner: pid_t? = nil,
         expectedBounds: CGRect = .zero,
         isOnScreen: Bool = true,
         targetWidth: Int = 460
     ) async -> CGImage? {
-        guard !protectedIDs.contains(windowID) else { return nil }
-        guard !captureBlockedForSession, CGPreflightScreenCaptureAccess() else {
-            return entries[windowID]?.image
+        guard !Task.isCancelled, !protectedIDs.contains(windowID) else { return nil }
+        if let owner {
+            if let old = owners[windowID], old != owner { return nil }
+            owners[windowID] = owner
         }
+        guard !captureBlockedForSession, CGPreflightScreenCaptureAccess() else { return nil }
 
         if let existing = entries[windowID],
            (expectedBounds == .zero || !boundsChanged(existing.bounds, expectedBounds)),
@@ -154,7 +190,9 @@ public actor ThumbnailCache {
         }
 
         if let existingTask = inFlightCaptures[windowID] {
-            return await existingTask.value
+            let image = await existingTask.value
+            guard !Task.isCancelled, !existingTask.isCancelled, !protectedIDs.contains(windowID) else { return nil }
+            return image
         }
 
         let task = Task<CGImage?, Never> {
@@ -168,8 +206,8 @@ public actor ThumbnailCache {
                 return hwImage
             }
 
-            guard !captureBlockedForSession else {
-                return entries[windowID]?.image
+            guard !Task.isCancelled, !captureBlockedForSession else {
+                return cachedImage(for: windowID, expectedBounds: expectedBounds)
             }
 
             // Fallback to ScreenCaptureKit (only if not already blocked and either window is
@@ -187,19 +225,20 @@ public actor ThumbnailCache {
                     }
                 } catch let error as NSError {
                     // SCStreamErrorUserDeclined (-3801): stop retrying to prevent continuous OS prompts.
-                    if Self.isPermissionDeniedError(error) {
+                    if !Task.isCancelled && Self.isPermissionDeniedError(error) {
                         captureBlockedForSession = true
                     }
                 }
             }
 
             // Preserve any previously captured valid preview instead of overwriting with nil.
-            return entries[windowID]?.image
+            return cachedImage(for: windowID, expectedBounds: expectedBounds)
         }
 
         inFlightCaptures[windowID] = task
         let result = await task.value
-        inFlightCaptures[windowID] = nil
+        if inFlightCaptures[windowID] == task { inFlightCaptures[windowID] = nil }
+        guard !task.isCancelled, !Task.isCancelled, !protectedIDs.contains(windowID) else { return nil }
         return result
     }
 
@@ -215,9 +254,7 @@ public actor ThumbnailCache {
         isOnScreen: Bool = true,
         targetWidth: Int = 1440
     ) async -> CGImage? {
-        guard !captureBlockedForSession, CGPreflightScreenCaptureAccess() else {
-            return entries[windowID]?.image
-        }
+        guard !Task.isCancelled, !captureBlockedForSession, CGPreflightScreenCaptureAccess() else { return nil }
 
         if let hwImage = await captureViaCompositor(
             windowID: windowID,
@@ -228,8 +265,8 @@ public actor ThumbnailCache {
             return hwImage
         }
 
-        guard !captureBlockedForSession else {
-            return entries[windowID]?.image
+        guard !Task.isCancelled, !captureBlockedForSession else {
+            return cachedImage(for: windowID, expectedBounds: expectedBounds)
         }
 
         if isOnScreen || entries[windowID] == nil {
@@ -245,13 +282,13 @@ public actor ThumbnailCache {
                     return scImage
                 }
             } catch let error as NSError {
-                if Self.isPermissionDeniedError(error) {
+                if !Task.isCancelled && Self.isPermissionDeniedError(error) {
                     captureBlockedForSession = true
                 }
             }
         }
 
-        return entries[windowID]?.image
+        return cachedImage(for: windowID, expectedBounds: expectedBounds)
     }
 
     private func captureViaCompositor(
@@ -260,22 +297,17 @@ public actor ThumbnailCache {
         targetWidth: Int,
         shouldStore: Bool = true
     ) async -> CGImage? {
-        guard let rawImage = await Task.detached(priority: .userInitiated, operation: {
-            SkyLightBridge.captureWindowImage(windowID: windowID)
-        }).value else {
-            return nil
+        guard !Task.isCancelled else { return nil }
+        // Keep capture and bitmap processing off the actor so cache hits never wait on scaling.
+        let job = Task.detached(priority: Task.currentPriority) { () -> CGImage? in
+            guard !Task.isCancelled, let raw = SkyLightBridge.captureWindowImage(windowID: windowID),
+                  !Task.isCancelled, Self.hasVisiblePixels(raw) else { return nil }
+            let trimmed = Self.cropTransparentPaddingIfNeeded(raw)
+            guard !Task.isCancelled, trimmed === raw || Self.hasVisiblePixels(trimmed) else { return nil }
+            return Self.downscaleIfNeeded(trimmed, maxWidth: targetWidth)
         }
-
-        guard Self.hasVisiblePixels(rawImage) else {
-            return nil
-        }
-
-        let trimmed = Self.cropTransparentPaddingIfNeeded(rawImage)
-        guard Self.hasVisiblePixels(trimmed) else {
-            return nil
-        }
-
-        let scaled = Self.downscaleIfNeeded(trimmed, maxWidth: targetWidth)
+        let result = await withTaskCancellationHandler { await job.value } onCancel: { job.cancel() }
+        guard !Task.isCancelled, let scaled = result else { return nil }
         if shouldStore {
             store(image: scaled, bounds: expectedBounds, for: windowID)
         }
@@ -289,6 +321,7 @@ public actor ThumbnailCache {
         targetWidth: Int,
         shouldStore: Bool = true
     ) async -> CGImage? {
+        guard !Task.isCancelled else { return nil }
         let filter = SCContentFilter(desktopIndependentWindow: scWindow)
         let config = SCStreamConfiguration()
         let aspect = scWindow.frame.width > 0 ? scWindow.frame.height / scWindow.frame.width : 0.625
@@ -300,11 +333,11 @@ public actor ThumbnailCache {
 
         do {
             let cgImage = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-            guard Self.hasVisiblePixels(cgImage) else {
+            guard !Task.isCancelled, Self.hasVisiblePixels(cgImage) else {
                 return nil
             }
             let trimmed = Self.cropTransparentPaddingIfNeeded(cgImage)
-            guard Self.hasVisiblePixels(trimmed) else {
+            guard trimmed === cgImage || Self.hasVisiblePixels(trimmed) else {
                 return nil
             }
             if shouldStore {
@@ -312,7 +345,7 @@ public actor ThumbnailCache {
             }
             return trimmed
         } catch let error as NSError {
-            if Self.isPermissionDeniedError(error) {
+            if !Task.isCancelled && Self.isPermissionDeniedError(error) {
                 captureBlockedForSession = true
             }
             return nil
@@ -321,7 +354,9 @@ public actor ThumbnailCache {
 
     private func resolveSCWindow(for windowID: WindowID) async throws -> SCWindow? {
         let byID = try await fetchShareableWindows()
-        return byID[windowID]
+        guard !Task.isCancelled, let target = byID[windowID] else { return nil }
+        if let owner = owners[windowID], target.owningApplication?.processID != owner { return nil }
+        return target
     }
 
     private func fetchShareableWindows() async throws -> [WindowID: SCWindow] {
@@ -332,7 +367,9 @@ public actor ThumbnailCache {
         }
 
         if let inFlight = shareableFetchTask {
-            return try await inFlight.value
+            let result = try await inFlight.value
+            guard !inFlight.isCancelled else { throw CancellationError() }
+            return result
         }
 
         let task = Task<[WindowID: SCWindow], Error> {
@@ -347,25 +384,34 @@ public actor ThumbnailCache {
         shareableFetchTask = task
         do {
             let byID = try await task.value
+            guard !task.isCancelled, shareableFetchTask == task else { throw CancellationError() }
             shareableFetchTask = nil
             cachedShareableByID = byID
             lastShareableFetch = ContinuousClock.now
             return byID
         } catch {
-            shareableFetchTask = nil
+            if shareableFetchTask == task { shareableFetchTask = nil }
             throw error
         }
     }
 
-    private func store(image: CGImage, bounds: CGRect, for windowID: WindowID) {
-        guard !Task.isCancelled, !protectedIDs.contains(windowID) else { return }
-        entries[windowID] = CacheEntry(image: image, bounds: bounds, updatedAt: ContinuousClock.now)
-        if entries.count > maxEntries {
-            let sorted = entries.sorted { $0.value.updatedAt < $1.value.updatedAt }
-            for (oldestID, _) in sorted.prefix(entries.count - maxEntries) {
-                entries.removeValue(forKey: oldestID)
-            }
+    private func evict(_ id: WindowID) {
+        if let removed = entries.removeValue(forKey: id) {
+            bytes -= removed.image.bytesPerRow * removed.image.height
         }
+    }
+
+    func store(image: CGImage, bounds: CGRect, for windowID: WindowID) {
+        guard !Task.isCancelled, !protectedIDs.contains(windowID), maxEntries > 0 else { return }
+        let cost = image.bytesPerRow * image.height
+        evict(windowID)
+        guard cost <= maxBytes else { return }
+        while entries.count >= maxEntries || bytes > maxBytes - cost {
+            guard let oldest = entries.min(by: { $0.value.updatedAt < $1.value.updatedAt }) else { break }
+            evict(oldest.key)
+        }
+        entries[windowID] = CacheEntry(image: image, bounds: bounds, updatedAt: .now)
+        bytes += cost
     }
 
     private func boundsChanged(_ a: CGRect, _ b: CGRect) -> Bool {

@@ -35,15 +35,22 @@ public enum WindowActivator {
     // Check one WindowServer record, without enumerating other windows or reading their titles.
     @MainActor
     static func isAvailable(_ window: WindowItem) -> Bool {
+        guard !window.isApplicationOnly else { return false }
         if window.pid == ProcessInfo.processInfo.processIdentifier {
             guard let own = findOwnWindow(for: window) else { return false }
             return own.isVisible || own.isMiniaturized
         }
-        let records = CGWindowListCopyWindowInfo(.optionIncludingWindow, window.id) as? [[String: Any]]
-        return records?.contains { record in
-            matches(window, id: (record[kCGWindowNumber as String] as? NSNumber)?.uint32Value,
-                    pid: (record[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value)
-        } == true
+        func containsTarget(_ records: CFArray?) -> Bool {
+            guard let records = records as? [[String: Any]] else { return false }
+            return records.contains { record in
+                matches(window, id: (record[kCGWindowNumber as String] as? NSNumber)?.uint32Value,
+                        pid: (record[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value)
+            }
+        }
+        if containsTarget(CGWindowListCopyWindowInfo(.optionIncludingWindow, window.id)) { return true }
+        // WindowServer may omit a minimized/off-Space window from a targeted query.
+        // Only on a miss, verify the same PID and ID against the full snapshot.
+        return containsTarget(CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID))
     }
 
     static func matches(_ window: WindowItem, id: WindowID?, pid: pid_t?) -> Bool {
@@ -60,6 +67,7 @@ public enum WindowActivator {
     @MainActor
     struct Environment {
         var available: @MainActor (WindowItem) -> Bool = WindowActivator.isAvailable
+        var activeSpace: @MainActor () -> SpaceID? = { nil }
         var displays: @MainActor () -> [DisplaySpacesDescriptor] = SkyLightBridge.managedDisplaySpaces
         var memberships: @MainActor (WindowID) -> [SpaceID] = SkyLightBridge.spaceIDs(forWindowID:)
         var cursorDisplay: @MainActor () -> String? = SkyLightBridge.cursorDisplayID
@@ -76,7 +84,9 @@ public enum WindowActivator {
     @MainActor
     public static func activate(window: WindowItem, displays _: [DisplaySpacesDescriptor],
                                 config: SwitcherConfig) async -> ActivationReport {
-        await activate(window: window, config: config, environment: Environment())
+        var env = Environment()
+        env.activeSpace = SkyLightBridge.globalActiveSpaceID
+        return await activate(window: window, config: config, environment: env)
     }
 
     @MainActor
@@ -95,11 +105,14 @@ public enum WindowActivator {
         guard !Task.isCancelled, env.available(window) else { return report(.targetUnavailable) }
         let instant = WindowActivationStrategy.resolve(for: config) == .instantSpaceJumpThenRaise
         // The window or the active desktop can change after the switcher took its snapshot.
-        let live = env.displays()
         let memberships = env.memberships(window.id)
-        let destination = destination(in: live, spaceIDs: memberships)
+        // A live membership match proves no swipe is needed, even for a pinned window.
+        // Never infer arrival from the cached snapshot or swipe from the global ID alone.
+        let local = instant ? env.activeSpace().flatMap { memberships.contains($0) ? $0 : nil } : nil
+        let live = local == nil ? env.displays() : []
+        let destination = local ?? destination(in: live, spaceIDs: memberships)
         var displayID: String?
-        if instant, let destination {
+        if instant, local == nil, let destination {
             switch SpaceNavigationPlanner.planJump(displays: live, targetSpaceID: destination) {
             case .stay:
                 displayID = live.first { $0.currentSpaceID == destination }?.displayID
@@ -125,7 +138,7 @@ public enum WindowActivator {
                 }
                 jumpMs = elapsedMs(from: jumpStart)
             }
-        } else if instant {
+        } else if instant && destination == nil {
             fallback = "unknownSpace"
         }
 
@@ -143,7 +156,7 @@ public enum WindowActivator {
             repeat {
                 guard !Task.isCancelled else { return report(.cancelled) }
                 if let destination {
-                    arrived = env.displays().contains {
+                    arrived = (local != nil && env.activeSpace() == destination) || env.displays().contains {
                         (displayID == nil || $0.displayID == displayID) && $0.currentSpaceID == destination
                     }
                 } else {
@@ -156,6 +169,8 @@ public enum WindowActivator {
                 guard ContinuousClock.now < deadline else { break }
                 try? await Task.sleep(for: .milliseconds(native ? 16 : 5))
             } while ContinuousClock.now < deadline
+            guard !Task.isCancelled else { return report(.cancelled) }
+            guard env.available(window) else { return report(.targetUnavailable) }
             if native { return report(arrived ? .incorrectFocus : .spaceTimeout) }
             fallback = arrived ? "incorrectFocus" : "spaceTimeout"
         }
@@ -179,7 +194,14 @@ public enum WindowActivator {
             guard !Task.isCancelled else { return }
             SkyLightBridge.makeKeyWindow(pid: window.pid, windowID: window.id)
         } else {
+            if window.isMinimized {
+                await updateAXWindow(window, raise: false)
+                guard !Task.isCancelled else { return }
+            }
             activateAppAndFocusKeyWindow(window: window)
+            // Skip AX enumeration and three writes only when the exact window already has focus.
+            if !window.isMinimized, window.isOnScreen, await hasFocus(window) { return }
+            guard !Task.isCancelled else { return }
             await updateAXWindow(window, raise: true)
         }
     }
@@ -190,6 +212,7 @@ public enum WindowActivator {
             return NSApp.isActive && findOwnWindow(for: window)?.isKeyWindow == true
         }
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == window.pid else { return false }
+        guard !Task.isCancelled else { return false }
         let focused = await focusedWindowID(window.pid)
         return matches(window, id: focused, pid: NSWorkspace.shared.frontmostApplication?.processIdentifier)
     }
@@ -412,7 +435,7 @@ public enum WindowActivator {
     }
 
     private static func findAXWindowElement(_ window: WindowItem) -> AXUIElement? {
-        guard AXIsProcessTrusted() else { return nil }
+        guard !window.isApplicationOnly, AXIsProcessTrusted() else { return nil }
         let app = AXUIElementCreateApplication(window.pid)
         AXUIElementSetMessagingTimeout(app, 0.15)
         var raw: CFTypeRef?
@@ -421,6 +444,7 @@ public enum WindowActivator {
 
         // Titles can be identical. A stale target must never act on a sibling window.
         return elements.first { element in
+            guard !Task.isCancelled else { return false }
             var id: CGWindowID = 0
             var pid: pid_t = 0
             return ss_ax_element_window_id(element, &id) && AXUIElementGetPid(element, &pid) == .success

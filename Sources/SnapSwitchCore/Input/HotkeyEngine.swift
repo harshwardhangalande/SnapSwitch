@@ -38,6 +38,17 @@ public struct HotkeyEventRouter: Sendable, Equatable {
     var options = SwitchingOptions()
     var passThrough = false
     var recording = false
+    private(set) var sessionID: UInt64 = 0
+
+    // A late main-thread cancellation must never reset a newer key sequence.
+    mutating func endSession(_ id: UInt64) {
+        if sessionID == id { setSessionActive(false) }
+    }
+
+    mutating func interrupt() {
+        setSessionActive(false)
+        suppressedKeyCodes.removeAll()
+    }
     private var searching = false
     private var trigger: UInt16 = 48
     private var previousShiftDown = false
@@ -59,6 +70,7 @@ public struct HotkeyEventRouter: Sendable, Equatable {
     public mutating func setSessionActive(_ active: Bool) {
         if active {
             if activeModifierFlagsRawValue == nil {
+                sessionID &+= 1
                 activeModifierFlagsRawValue = bindings.first?.modifierFlagsRawValue
                 previousShiftDown = false
             }
@@ -210,6 +222,7 @@ public struct HotkeyEventRouter: Sendable, Equatable {
         if let matched = bindings.first(where: {
             $0.keyCode == keyCode && CGEventFlags(rawValue: $0.modifierFlagsRawValue) == currentModifiers
         }) {
+            sessionID &+= 1
             trigger = keyCode
             searching = false
             activeModifierFlagsRawValue = matched.modifierFlagsRawValue
@@ -248,18 +261,45 @@ public final class HotkeyEngine: @unchecked Sendable {
 
     private let routerLock: OSAllocatedUnfairLock<HotkeyEventRouter>
     private let runtimeLock = OSAllocatedUnfairLock(initialState: TapRuntime())
-    private let onAction: @Sendable (HotkeyTapAction) -> Void
+    private let deliver: @Sendable (HotkeyTapAction, UInt64) -> Void
+
+    private func onAction(_ action: HotkeyTapAction) {
+        let id = routerLock.withLock { $0.sessionID }
+        deliver(action, id)
+    }
+
+    func endSession(_ id: UInt64) {
+        routerLock.withLock { $0.endSession(id) }
+    }
+
+    func lostRelease(session: UInt64, flags: CGEventFlags) -> Bool {
+        routerLock.withLock {
+            guard $0.sessionID == session, let raw = $0.activeModifierFlagsRawValue else { return false }
+            return !flags.contains(CGEventFlags(rawValue: raw))
+        }
+    }
+
+    var isEnabled: Bool {
+        runtimeLock.withLock { state in
+            guard let tap = state.eventTap else { return false }
+            return CFMachPortIsValid(tap) && CGEvent.tapIsEnabled(tap: tap)
+        }
+    }
 
     public var activeTapLocationLabel: String {
         runtimeLock.withLock { $0.tapLocationLabel }
     }
 
-    public init(
+    public convenience init(
         bindings: [HotkeyBinding] = [.optionTab, .commandTab],
         onAction: @escaping @Sendable (HotkeyTapAction) -> Void
     ) {
+        self.init(bindings: bindings, deliver: { action, _ in onAction(action) })
+    }
+
+    init(bindings: [HotkeyBinding], deliver: @escaping @Sendable (HotkeyTapAction, UInt64) -> Void) {
         self.routerLock = OSAllocatedUnfairLock(initialState: HotkeyEventRouter(bindings: bindings))
-        self.onAction = onAction
+        self.deliver = deliver
     }
 
     public convenience init(
@@ -387,6 +427,7 @@ public final class HotkeyEngine: @unchecked Sendable {
         }
         if let tap = runtime.eventTap {
             CGEvent.tapEnable(tap: tap, enable: false)
+            CFMachPortInvalidate(tap)
         }
         if let rl = runtime.tapRunLoop {
             if let source = runtime.runLoopSource {
@@ -408,11 +449,7 @@ public final class HotkeyEngine: @unchecked Sendable {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             let hadSession = routerLock.withLock { router in
                 let active = router.isSessionActive
-                var reset = HotkeyEventRouter(bindings: router.bindings)
-                reset.options = router.options
-                reset.recording = router.recording
-                reset.passThrough = router.passThrough
-                router = reset
+                router.interrupt()
                 return active
             }
             if hadSession { onAction(.cancel) }

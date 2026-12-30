@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SnapSwitch v1.1.0 — Instant window switching for macOS</title>
-  <meta name="description" content="SnapSwitch v1.1.0 for Apple Silicon Macs. Pin apps and windows to number keys, search by title and switch across Spaces with Command-Tab. Download the DMG or ZIP for macOS 15 and later.">
+  <title>SnapSwitch v1.1.1 — Instant window switching for macOS</title>
+  <meta name="description" content="SnapSwitch v1.1.1 for Apple Silicon Macs. Switch across Spaces, reopen running apps and compare fullscreen transition timings with AltTab and macOS. Download the DMG or ZIP for macOS 15 and later.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -268,6 +268,18 @@
     .hud-card[aria-selected="true"] {
       border-color: #3B82F6;
       background: rgba(59, 130, 246, 0.18);
+    }
+
+    #demoDock:not([hidden]) { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+    #demoDock button {
+      display: grid; place-items: center; width: 52px; height: 52px;
+      border: 1px solid var(--hud-border); border-radius: 12px; background: var(--hud-elevated);
+      cursor: pointer;
+    }
+    #demoDock button:hover { border-color: #71acff; }
+    #demoDock span {
+      display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px;
+      font: 700 16px system-ui; color: #101521;
     }
 
     .hud-card.is-hidden {
@@ -666,6 +678,34 @@
       section { padding: 44px 0; }
     }
 
+    .timing { padding: clamp(16px, 3vw, 32px); border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); }
+    .timing-head, .metrics { display: flex; align-items: center; flex-wrap: wrap; }
+    .timing-head { justify-content: space-between; gap: 12px; }
+    .timing-head h3 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
+    .metrics { background: var(--canvas); border-radius: 10px; padding: 4px; }
+    .metrics button { font: inherit; font-size: 13px; font-weight: 600; color: var(--muted); border: 0; border-radius: 7px; cursor: pointer; background: transparent; padding: 8px 12px; }
+    .metrics button[aria-pressed="true"] { background: var(--cobalt); color: white; }
+    .units, .timing-note { color: var(--muted); font-size: 14px; }
+    .units { margin: 8px 0 24px; }
+    .time-row { display: grid; grid-template-columns: 155px 1fr 92px; gap: 16px; align-items: center; margin: 18px 0; font-size: 15px; font-weight: 600; }
+    .time-row strong { text-align: right; font-variant-numeric: tabular-nums; }
+    .track { height: 14px; border-radius: 5px; background: var(--canvas); }
+    .track div { border-radius: inherit; height: 100%; background: #748296; transition: width 240ms ease; }
+    .time-row:first-child { color: #144edc; }
+    .time-row:first-child .track div { background: var(--cobalt); }
+    .timing-note { border-top: 1px solid var(--rule); margin: 24px 0 0; padding-top: 16px; }
+    .outcomes { margin: 24px 0 16px; }
+    .tier-summary:last-child { margin: 0; }
+    .resources summary { cursor: pointer; font-size: 15px; font-weight: 600; padding-block: 10px; }
+    @media (max-width: 600px) {
+      .time-row { grid-template-columns: 1fr auto; gap: 6px; font-size: 14px; }
+      .track { grid-column: 1 / -1; grid-row: 2; height: 10px; }
+      .metrics { width: 100%; }
+      .metrics button { flex: 1; padding: 9px 3px; font-size: 12px; }
+      .units { font-size: 12px; }
+      nav { flex-wrap: wrap; gap: 8px; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
       * { transition: none !important; }
@@ -681,8 +721,8 @@
       </a>
       <nav aria-label="Primary">
         <a href="#features">What’s new</a>
-        <a href="#comparison">Comparison</a>
-        <a href="#build">Build</a>
+        <a href="#comparison">Benchmarks</a>
+        <a href="#build">Install</a>
         <a href="https://github.com/harshwardhangalande/SnapSwitch" rel="noopener">GitHub</a>
       </nav>
     </div>
@@ -695,19 +735,19 @@
           <h1>Switch windows across Mac desktops in a snap.</h1>
           <p class="hero-lead">Tap ⌘ Tab to return to your last window without waiting for the desktop slide. Hold ⌘ and press a pinned number to jump straight to a favorite, or press / to search by name.</p>
           <div class="actions">
-            <a class="btn btn-primary" href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.0/SnapSwitch-1.1.0-arm64.dmg" rel="noopener">Download v1.1.0 DMG</a>
-            <a class="btn btn-secondary" href="#features">What’s new in v1.1</a>
+            <a class="btn btn-primary" href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.1/SnapSwitch-1.1.1-arm64.dmg" rel="noopener">Download v1.1.1 DMG</a>
+            <a class="btn btn-secondary" href="#comparison">See benchmarks</a>
           </div>
-          <p class="download-info">Apple Silicon · macOS 15 or later · Ad hoc signature · No Apple notarization<br>
-            <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.0/SnapSwitch-1.1.0-arm64.zip">Download ZIP</a> ·
-            <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/tag/v1.1.0">Release notes</a> ·
-            <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.0/SHA256SUMS.txt">SHA-256 checksums</a>
+          <p class="download-info">Build 10 · Apple Silicon · macOS 15 or later · Ad hoc signature · No Apple notarization<br>
+            <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.1/SnapSwitch-1.1.1-arm64.zip">Download ZIP</a> ·
+            <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/tag/v1.1.1">Release notes</a> ·
+            <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.1/SHA256SUMS.txt">SHA-256 checksums</a>
           </p>
         </div>
 
         <div class="demo-shell" id="switcherDemo" tabindex="0" aria-label="Interactive SnapSwitch switcher preview">
           <div class="demo-bar">
-            <span>Try it here · Select a window, then pin it or search</span>
+            <span>Try it here · Close a window, then click its app icon to reopen</span>
             <div class="demo-controls">
               <button class="key-btn" type="button" data-action="next">Tab</button>
               <button class="key-btn" type="button" data-action="prev">Shift</button>
@@ -723,6 +763,7 @@
 
           <input id="demoSearch" type="search" maxlength="128" aria-label="Search demo windows" placeholder="Try @finder, #2 or /full" autocomplete="off" hidden>
           <div class="demo-grid" id="demoGrid" role="listbox" aria-label="Simulated open windows"></div>
+          <div id="demoDock" role="group" aria-label="Running apps without windows" hidden></div>
 
           <div class="peek-overlay" id="peekOverlay" hidden>
             <div class="peek-head">
@@ -750,7 +791,46 @@
     <section id="features">
       <div class="container">
         <div class="section-intro">
-          <h2>What’s new in v1.1.0</h2>
+          <h2>What’s new in v1.1.1</h2>
+          <p>Build 10 keeps your shortcuts and layout, adds a way to reopen running apps and improves how SnapSwitch finds the right window.</p>
+        </div>
+        <div class="split-grid">
+          <div class="split-col">
+            <div class="tier-head"><h3>Still running? Still in reach.</h3></div>
+            <p class="tier-summary">Closed the last window of Notes? Hold ⌘ Tab and look for its icon after the open windows.</p>
+            <ul class="feature-list">
+              <li>Windowless Dock apps appear in alphabetical order, with just the app icon in either layout.</li>
+              <li>Select an icon to reopen the app as you would from the Dock. Each app decides which window opens.</li>
+              <li>Minimized windows keep their own entries. SnapSwitch respects hidden and excluded app settings.</li>
+            </ul>
+          </div>
+          <div class="split-col">
+            <div class="tier-head"><h3>Return to the right document</h3></div>
+            <p class="tier-summary">Switch between two documents in one app or restore a minimized window with ⌘ Tab.</p>
+            <ul class="feature-list">
+              <li>SnapSwitch tracks the last active document even when many windows open together.</li>
+              <li>Quick taps reuse the recent window order, combine repeated refreshes and skip unnecessary display checks.</li>
+              <li>SnapSwitch checks that the intended window received focus and can retry with native switching.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="split-grid">
+          <div class="split-col">
+            <div class="tier-head"><h3>More reliable shortcuts</h3></div>
+            <p class="tier-summary">A late event from a cancelled shortcut can no longer dismiss a new switch. SnapSwitch also recovers from missed modifier releases and rechecks its state after sleep, display changes and permission interruptions.</p>
+          </div>
+          <div class="split-col">
+            <div class="tier-head"><h3>Fresher previews</h3></div>
+            <p class="tier-summary">SnapSwitch caps the thumbnail cache at 24 MiB and drops unused images. It checks the owner, size and age of a preview before reusing it and retries after temporary capture failures.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="options">
+      <div class="container">
+        <div class="section-intro">
+          <h2>Customize your switcher</h2>
           <p>Open <strong>SnapSwitch → Switching Options…</strong> from the menu bar. Your existing preferences carry over, including the default 120 ms delay before the switcher appears.</p>
         </div>
         <div class="split-grid">
@@ -821,7 +901,7 @@
             <ul class="feature-list">
               <li>Open Settings → Copy Diagnostics for median and 95th percentile timings from modifier release to confirmed focus across up to 100 successful switches.</li>
               <li>Check the last activation and see whether macOS handled a fallback. Native switching can still show the desktop animation.</li>
-              <li>Diagnostics omit app names and window titles. Developers can run the 10, 30 and 60 window benchmarks from the <a href="https://github.com/harshwardhangalande/SnapSwitch#3-diagnostic-probe-cli--tests">README</a>.</li>
+              <li>Diagnostics omit app names and window titles. Developers can reproduce the 10-, 30- and 60-window tests with the <a href="https://github.com/harshwardhangalande/SnapSwitch/blob/v1.1.1/Benchmarks/README.md">benchmark guide</a>.</li>
             </ul>
           </div>
         </div>
@@ -832,10 +912,66 @@
     <section id="comparison">
       <div class="container">
         <div class="section-intro">
-          <h2>SnapSwitch vs. AltTab</h2>
-          <p>AltTab (alt-tab-macos) is a mature, widely loved GPL-3.0 pioneer. SnapSwitch is an independent, clean-room Swift 6 rewrite focused on instant Space transitions and one-handed keyboard ergonomics.</p>
+          <h2>SnapSwitch, native macOS and AltTab</h2>
+          <p>How soon does the new desktop settle? How soon can the target window receive keys? We measured both from the moment Command was released.</p>
         </div>
+        <div class="timing">
+          <div class="timing-head">
+            <h3>Desktop ↔ fullscreen</h3>
+            <div class="metrics" role="group" aria-label="Choose a timing measurement">
+              <button type="button" aria-pressed="true" data-metric="visual">Visual transition</button>
+              <button type="button" aria-pressed="false" data-metric="focus">Keyboard focus</button>
+            </div>
+          </div>
+          <p class="units">Median time in milliseconds · Shorter is faster</p>
+          <div aria-live="polite" aria-atomic="true">
+            <div class="time-row" data-visual="47.13" data-focus="51.52">
+              <span>SnapSwitch 1.1.1</span><div class="track"><div style="width:9.426%"></div></div><strong>47.13 ms</strong>
+            </div>
+            <div class="time-row" data-visual="320.75" data-focus="11.65">
+              <span>Native macOS</span><div class="track"><div style="width:64.15%"></div></div><strong>320.75 ms</strong>
+            </div>
+            <div class="time-row" data-visual="446.54" data-focus="14.55">
+              <span>AltTab 11.12.0</span><div class="track"><div style="width:89.308%"></div></div><strong>446.54 ms</strong>
+            </div>
+            <p class="timing-note" id="timingNote">SnapSwitch reached the final image position first. We timed six markers in captured frames. Native macOS and AltTab delivered keyboard focus earlier.</p>
+          </div>
+        </div>
+        <p class="footnote">Apple M1 · 8 GB · macOS 27.3.1 · Built-in display · SnapSwitch build 10. Each switcher ran separately for 10 transitions, five in each direction. Frame timing depends on capture cadence. Results will vary across Macs.</p>
+        <div class="split-grid outcomes">
+          <div class="split-col">
+            <div class="tier-head"><h3>120 rapid switches</h3></div>
+            <p class="tier-summary">Median focus time was <strong>9.57 ms</strong>. The 95th percentile fell from 19.04 ms in v1.1.1 build 4 to <strong>14.75 ms</strong> in build 10. Build 4 was an earlier test of this release. Ordinary desktop switching took 12.36 ms at the median, up from 11.91 ms.</p>
+          </div>
+          <div class="split-col">
+            <div class="tier-head"><h3>196 verified switches</h3></div>
+            <p class="tier-summary">Every recorded switch in the final run reached its target. With 10, 30 and 60 windows, median focus times were <strong>11.90, 12.98 and 12.45 ms</strong>. We also checked minimized windows and two documents in the same app.</p>
+          </div>
+        </div>
+        <details class="resources">
+          <summary>Compare background CPU, memory and wakeups</summary>
+          <div class="table-wrap">
+            <table aria-label="Two-minute process samples">
+              <thead><tr><th>Process</th><th>CPU, one core</th><th>Mean memory</th><th>Wakeups/s</th><th>Power estimate</th></tr></thead>
+              <tbody>
+                <tr class="col-snap"><td>SnapSwitch build 10</td><td>0.543%</td><td>30.98 MiB</td><td>0.27</td><td>1.437 mW</td></tr>
+                <tr><td>SnapSwitch build 4</td><td>0.969%</td><td>32.39 MiB</td><td>0.84</td><td>3.582 mW</td></tr>
+                <tr><td>AltTab 11.12.0</td><td>1.058%</td><td>28.17 MiB</td><td>2.66</td><td>2.755 mW</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="footnote">Separate two-minute samples after startup. Background activity varied. Estimated process power cannot predict battery life. The full report includes Dock counters for context because native switching spans multiple processes.</p>
+        </details>
+        <p class="footnote"><a href="https://github.com/harshwardhangalande/SnapSwitch/blob/v1.1.1/Benchmarks/BUILD-10.md">Full results and limitations</a> · <a href="https://github.com/harshwardhangalande/SnapSwitch/blob/v1.1.1/Benchmarks/followup.csv">1,228 raw samples</a> · <a href="https://github.com/harshwardhangalande/SnapSwitch/blob/v1.1.1/Benchmarks/README.md">Run the benchmark</a></p>
+      </div>
+    </section>
 
+    <section id="capabilities">
+      <div class="container">
+        <div class="section-intro">
+          <h2>Feature comparison</h2>
+          <p>Compare SnapSwitch and AltTab shortcuts, previews and Space switching.</p>
+        </div>
         <div class="table-wrap">
           <table>
             <thead>
@@ -854,7 +990,7 @@
               <tr>
                 <td>Instant Space jump (no slide animation)</td>
                 <td class="col-snap">Built-in macOS 27 IOHID payload, legacy dock-swipe, and native fallback</td>
-                <td><a href="https://github.com/lwouis/alt-tab-macos/issues/5555">Skipping Space animations is an open request</a></td>
+                <td><a href="https://github.com/lwouis/alt-tab-macos/issues/5555">Space animation discussion</a></td>
               </tr>
               <tr>
                 <td>Command-Tab override</td>
@@ -888,7 +1024,7 @@
               </tr>
               <tr>
                 <td>Maturity &amp; OS reach</td>
-                <td class="col-snap">v1.1.0 (macOS 15+, Apple Silicon arm64)</td>
+                <td class="col-snap">v1.1.1 (macOS 15+, Apple Silicon arm64)</td>
                 <td>Very mature, extensive localization and older macOS support</td>
               </tr>
             </tbody>
@@ -902,8 +1038,8 @@
       <div class="container">
         <div class="section-intro">
           <h2>Install or upgrade</h2>
-          <p>Quit SnapSwitch, open the <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.0/SnapSwitch-1.1.0-arm64.dmg">v1.1.0 DMG</a> and drag SnapSwitch into Applications. Replace the old copy, eject the disk image and open SnapSwitch from Applications. The <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.0/SnapSwitch-1.1.0-arm64.zip">ZIP</a> contains the same app.</p>
-          <p style="margin-top: 12px">Grant Accessibility for switching and Screen Recording for optional previews. Check permissions again after upgrading. Apple hasn’t notarized this build, so macOS may block first launch. Check the <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.0/SHA256SUMS.txt">SHA-256 checksums</a> before opening it.</p>
+          <p>Quit SnapSwitch, open the <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.1/SnapSwitch-1.1.1-arm64.dmg">v1.1.1 DMG</a> and drag SnapSwitch into Applications. Replace the old copy, eject the disk image and open SnapSwitch from Applications. The <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.1/SnapSwitch-1.1.1-arm64.zip">ZIP</a> contains the same app.</p>
+          <p style="margin-top: 12px">Grant Accessibility for switching and Screen Recording for optional previews. Check permissions again after upgrading. Apple hasn’t notarized this build, so macOS may block first launch. Check the <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.1/SHA256SUMS.txt">SHA-256 checksums</a> before opening it.</p>
         </div>
         <div class="section-intro">
           <h2>Build and run locally</h2>
@@ -931,11 +1067,27 @@ open dist/Release.noindex/SnapSwitch.app</pre>
 
   <script>
     (() => {
+      const metrics = document.querySelectorAll("[data-metric]");
+      const note = document.getElementById("timingNote");
+      const visualNote = note.textContent;
+      metrics.forEach(button => button.addEventListener("click", () => {
+        const metric = button.dataset.metric;
+        const visual = metric === "visual";
+        metrics.forEach(item => item.setAttribute("aria-pressed", String(item === button)));
+        document.querySelectorAll(".time-row").forEach(row => {
+          const value = row.dataset[metric];
+          row.querySelector("strong").textContent = value + " ms";
+          row.querySelector(".track div").style.width = (100 * Number(value) / (visual ? 500 : 60)) + "%";
+        });
+        note.textContent = visual ? visualNote :
+          "Native macOS delivered keyboard focus first. The target can receive focus while the desktop is still sliding. Each bar measures the time until the target window became key.";
+      }));
+
       const initialWindows = [
-        { id: 1, app: "iTerm2", title: "zsh — build-app.sh", space: "Desktop 1", fullScreen: false, color: "#22C55E", note: "SnapSwitch 1.1.0 • Build complete." },
+        { id: 1, app: "iTerm2", title: "zsh — build-app.sh", space: "Desktop 1", fullScreen: false, color: "#22C55E", note: "SnapSwitch 1.1.1 • Build 10 complete." },
         { id: 2, app: "Zed", title: "SnapSwitch.swift", space: "Full Screen", fullScreen: true, color: "#3B82F6", note: "Editing HotkeyEventRouter.swift — Shift-only reverse active." },
         { id: 3, app: "Brave", title: "GitHub — SnapSwitch", space: "Full Screen", fullScreen: true, color: "#F97316", note: "Repository overview, Actions checks, and GitHub Pages settings." },
-        { id: 4, app: "TickTick", title: "Today", space: "Full Screen", fullScreen: true, color: "#38BDF8", note: "Review Peek zoom animation and ship SnapSwitch v1.1.0." },
+        { id: 4, app: "TickTick", title: "Today", space: "Full Screen", fullScreen: true, color: "#38BDF8", note: "Review Peek zoom animation and ship SnapSwitch v1.1.1." },
         { id: 5, app: "Finder", title: "Downloads", space: "Desktop 2", fullScreen: false, color: "#60A5FA", note: "Recent archives and exported DMG images." },
         { id: 6, app: "SnapSwitch", title: "SnapSwitch Settings", space: "Desktop 1", fullScreen: false, color: "#A78BFA", note: "Accessibility granted, Start at Login enabled, Cmd-Tab active." }
       ];
@@ -1023,7 +1175,35 @@ open dist/Release.noindex/SnapSwitch.app</pre>
         peekDesc.textContent = current.note;
       }
 
+      const dockEl = document.getElementById("demoDock");
+      function renderDock() {
+        const apps = initialWindows.filter(app => !openWindows.some(w => w.id === app.id))
+          .sort((a, b) => a.app.localeCompare(b.app));
+        dockEl.hidden = !apps.length || !search.hidden;
+        dockEl.replaceChildren();
+        for (const app of apps) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.title = "Reopen " + app.app;
+          button.setAttribute("aria-label", button.title);
+          const icon = document.createElement("span");
+          icon.style.background = app.color;
+          icon.textContent = app.app.charAt(0);
+          button.appendChild(icon);
+          button.addEventListener("click", () => {
+            openWindows.unshift({ ...app });
+            windows = openWindows;
+            selected = 0;
+            peeking = false;
+            render("Reopened " + app.app);
+            gridEl.firstElementChild.focus({preventScroll:true});
+          });
+          dockEl.appendChild(button);
+        }
+      }
+
       function render(message) {
+        renderDock();
         const restoreFocus = gridEl.contains(document.activeElement);
         const numbers = digits();
         const isPinned = [...pins.values()].includes(windows[selected]?.id);
@@ -1036,7 +1216,7 @@ open dist/Release.noindex/SnapSwitch.app</pre>
         if (windows.length === 0) {
           peeking = false;
           renderPeek();
-          updateStatus(openWindows.length ? "No matching windows. Try @finder or /full." : "All demo windows closed. Click Reset to restore.");
+          updateStatus(openWindows.length ? "No matching windows. Try @finder or /full." : "Click an app icon to reopen its window or Reset to restore all.");
           if (restoreFocus) demoEl.focus({preventScroll:true});
           return;
         }
@@ -1124,10 +1304,11 @@ open dist/Release.noindex/SnapSwitch.app</pre>
           peeking = !peeking;
           render(peeking ? `Peeking at ${current.app}` : "Closed Peek");
         } else if (type === "close") {
+          peeking = false;
           openWindows = openWindows.filter(w => w !== current);
           windows.splice(selected, 1);
           selected = Math.max(0, Math.min(selected, windows.length - 1));
-          render(`Closed ${current.app} — ${current.title}`);
+          render(search.hidden ? `Closed ${current.app}. Click its icon to reopen.` : `Closed ${current.app}.`);
         } else if (type === "hide") {
           if (current.fullScreen && !current.hidden) {
             render(`Beep: macOS cannot hide native full-screen app (${current.app})`);

@@ -12,6 +12,9 @@ public struct WindowItem: Sendable, Equatable, Identifiable {
     public let isMinimized: Bool
     public let isHidden: Bool
     public let isOnScreen: Bool
+    // An app-only item has a session identity for selection, never a WindowServer target.
+    let applicationLaunchDate: Date?
+    public var isApplicationOnly: Bool { applicationLaunchDate != nil }
 
     public init(
         id: WindowID,
@@ -23,7 +26,8 @@ public struct WindowItem: Sendable, Equatable, Identifiable {
         spaceIDs: [SpaceID],
         isMinimized: Bool = false,
         isHidden: Bool = false,
-        isOnScreen: Bool = false
+        isOnScreen: Bool = false,
+        applicationLaunchDate: Date? = nil
     ) {
         self.id = id
         self.pid = pid
@@ -35,6 +39,7 @@ public struct WindowItem: Sendable, Equatable, Identifiable {
         self.isMinimized = isMinimized
         self.isHidden = isHidden
         self.isOnScreen = isOnScreen
+        self.applicationLaunchDate = applicationLaunchDate
     }
 
     public var primarySpaceID: SpaceID? {
@@ -48,7 +53,7 @@ public struct WindowItem: Sendable, Equatable, Identifiable {
 
     /// Strip the original title before passing a protected item to AppKit.
     public func forDisplay(protected: Bool) -> WindowItem {
-        guard protected else { return self }
+        guard protected, !isApplicationOnly else { return self }
         return WindowItem(id: id, pid: pid, appName: appName, bundleIdentifier: bundleIdentifier,
                           title: "", bounds: bounds, spaceIDs: spaceIDs, isMinimized: isMinimized,
                           isHidden: isHidden, isOnScreen: isOnScreen)
@@ -69,7 +74,7 @@ public struct WindowItem: Sendable, Equatable, Identifiable {
             spaceIDs: spaceIDs,
             isMinimized: isMinimized ?? self.isMinimized,
             isHidden: isHidden ?? self.isHidden,
-            isOnScreen: isOnScreen ?? self.isOnScreen
+            isOnScreen: isOnScreen ?? self.isOnScreen, applicationLaunchDate: applicationLaunchDate
         )
     }
 

@@ -2,11 +2,43 @@
 
 Source-available, clean-room **Swift 6 + AppKit** window switcher for macOS built for instant Windows-style switching — without macOS's slow Space-switching slide animation.
 
-- **Download (macOS 15+, Apple Silicon):** [Latest Release (`v1.1.0`)](https://github.com/harshwardhangalande/SnapSwitch/releases/latest)
+**v1.1.1 · Build 10 · Apple Silicon · macOS 15 or later**
+
+[Download DMG](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.1/SnapSwitch-1.1.1-arm64.dmg) · [Download ZIP](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.1/SnapSwitch-1.1.1-arm64.zip) · [SHA-256 checksums](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.1/SHA256SUMS.txt) · [Release notes](https://github.com/harshwardhangalande/SnapSwitch/releases/tag/v1.1.1)
+
 - [Visit the SnapSwitch website and try the interactive demo](https://harshwardhangalande.github.io/SnapSwitch/)
 - **License:** All Rights Reserved — Source-Available ([LICENSE](LICENSE)). Personal local builds only; redistribution is not permitted. Zero GPL-3.0 code; permissive attributions live in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-## What’s new in v1.1.0
+## What’s new in v1.1.1
+
+Hold **⌘Tab** to see running Dock apps that have no open windows. Their icons appear alphabetically after your windows. Choose an icon to send the usual macOS reopen request. Each app decides what opens. Hidden and excluded app settings still apply.
+
+- **Rapid switching** updates the most recently used window in place, combines repeated refreshes and skips a display lookup when the target is already on the active Space.
+- **Window selection** tracks focus changes within an app, rechecks the last active document after a group of windows opens and restores minimized windows before raising them.
+- **Shortcut recovery** handles missed modifier releases, interrupted shortcuts, sleep, wake and changes to permissions or connected displays. Late events from an earlier shortcut can no longer cancel a newer one.
+- **Preview caching** limits memory use, releases unused images and checks window ownership, dimensions and age before reusing a thumbnail. Temporary capture failures can recover.
+
+Existing keyboard shortcuts, preferences, window cards and the default 120 ms delay before showing the switcher stay the same.
+
+### Desktop ↔ fullscreen benchmarks
+
+Median time after releasing Command, measured on one Apple M1 Mac with 8 GB of memory, its built-in display and macOS 27.3.1. Each switcher ran separately for ten measured transitions.
+
+| Switcher | Visual markers settled | Target received keyboard focus |
+|---|---:|---:|
+| **SnapSwitch v1.1.1 build 10** | **47.13 ms** | 51.52 ms |
+| Native macOS | 320.75 ms | **11.65 ms** |
+| AltTab 11.12.0 | 446.54 ms | 14.55 ms |
+
+SnapSwitch reached the final image position first in this sample. macOS and AltTab reported focus sooner. The visual test checks six markers in captured frames. Timing varies by hardware and workload.
+
+Across 120 rapid switches per build, the 95th percentile fell from 19.04 ms in the earlier **1.1.1 build 4** to **14.75 ms in build 10**. The ordinary desktop median rose slightly from 11.91 to 12.36 ms. All 196 recorded switches in the final run reached the intended window, including tests with 10, 30 and 60 windows.
+
+In separate two-minute samples SnapSwitch averaged 0.543% of one CPU core and 30.98 MiB of memory. AltTab averaged 1.058% and 28.17 MiB. These short samples cannot predict battery life.
+
+[Benchmark report](Benchmarks/BUILD-10.md) · [Raw samples](Benchmarks/followup.csv) · [Reproduction guide](Benchmarks/README.md)
+
+## Switching options
 
 Open **SnapSwitch → Switching Options…** from the menu bar or Settings. Older preferences load automatically. The default shortcuts, preview size and quick-tap delay stay the same.
 
@@ -44,13 +76,13 @@ On first launch, use the existing Settings window to grant Accessibility. SnapSw
 
 ## SnapSwitch vs. AltTab
 
-Both apps solve macOS window switching well. **AltTab** (`alt-tab-macos`) is a mature, beloved GPL-3.0 project with years of polish and deep customization; SnapSwitch is an independent, clean-room source-available app focused on instant cross-Space jumping and one-handed ergonomics.
+See the [measured comparison](Benchmarks/BUILD-10.md) for fullscreen transitions, focus timing and process resource use.
 
 | Feature | SnapSwitch | AltTab (`alt-tab-macos`) |
 | --- | --- | --- |
 | License | All Rights Reserved — Source-Available ([LICENSE](LICENSE)), zero GPL code | GPL-3.0 |
 | Tech stack | Swift 6 + programmatic AppKit | Swift + AppKit |
-| Instant Space jump (no slide animation) | Built-in (macOS 27 IOHID + legacy fallback) | [Skipping Space animations is an open request](https://github.com/lwouis/alt-tab-macos/issues/5555) |
+| Instant Space jump (no slide animation) | Built-in (macOS 27 IOHID + legacy fallback) | [Space animation discussion](https://github.com/lwouis/alt-tab-macos/issues/5555) |
 | Global `⌘Tab` override | `HID`-level event tap (`⌘Tab`, optional `⌥Tab` / `⌃Tab`) | Supported |
 | Backward step | **`Shift` alone** or `Shift+Tab` | Configurable previous-window shortcut |
 | Direct number jump (`1`–`9`) | Stable pins and automatic number badges | Configurable shortcuts |
@@ -63,15 +95,15 @@ Both apps solve macOS window switching well. **AltTab** (`alt-tab-macos`) is a m
 
 ## Requirements
 
-- macOS 15+ (tested on macOS 27.3 `arm64`)
-- Swift 6+ / Xcode Command Line Tools (`xcode-select --install`)
+- macOS 15+ (tested on macOS 27.3.1 `arm64`)
+- Swift 6+ / Xcode Command Line Tools for source builds only (`xcode-select --install`)
 - **Accessibility** permission (required for `HID`-level `⌘Tab` / `⌥Tab` interception and raising windows)
 - **Screen Recording** permission (optional — only needed for live window thumbnails and Peek)
 
 ## Quick Start
 
-### Option A: Download Release (`v1.1.0`, Apple Silicon)
-[Download the DMG](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.0/SnapSwitch-1.1.0-arm64.dmg) · [Download the ZIP](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.0/SnapSwitch-1.1.0-arm64.zip) · [SHA-256 checksums](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.0/SHA256SUMS.txt) · [Release notes](https://github.com/harshwardhangalande/SnapSwitch/releases/tag/v1.1.0)
+### Download v1.1.1 for Apple Silicon
+[Download the DMG](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.1/SnapSwitch-1.1.1-arm64.dmg) · [Download the ZIP](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.1/SnapSwitch-1.1.1-arm64.zip) · [SHA-256 checksums](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.1/SHA256SUMS.txt) · [Release notes](https://github.com/harshwardhangalande/SnapSwitch/releases/tag/v1.1.1)
 
 1. Quit any running copy of SnapSwitch from the menu bar.
 2. Open the DMG and drag SnapSwitch to Applications, or unzip the archive and move the app there.
@@ -79,7 +111,7 @@ Both apps solve macOS window switching well. **AltTab** (`alt-tab-macos`) is a m
 
 The public packages are ad-hoc signed and have not been notarized by Apple. macOS may block the first launch. Check the release source and checksum before deciding whether to open the app. You can also build from source below.
 
-### Option B: Build from Source
+### Build from source
 
 #### 1. Create a Local Dev Signing Cert (Recommended, One-Time)
 Ad-hoc signed (`-`) rebuilds change the binary hash (`cdhash`), causing macOS to re-ask for Accessibility and Screen Recording on every build. Run once so permissions stay sticky (and `SMAppService` Launch at Login has a proper signature):
@@ -94,7 +126,7 @@ Ad-hoc signed (`-`) rebuilds change the binary hash (`cdhash`), causing macOS to
 pkill -x SnapSwitch; open dist/Release.noindex/SnapSwitch.app
 ```
 
-Debug builds use `dist/Development.noindex/SnapSwitch.app` and identify themselves as `1.1.0-dev` in diagnostics. To launch a debug build, use the dev loop script.
+Debug builds use `dist/Development.noindex/SnapSwitch.app` and identify themselves as `1.1.1-dev` in diagnostics. To launch a debug build, use the dev loop script.
 ```zsh
 ./scripts/run-dev.sh
 ```
@@ -113,6 +145,8 @@ SNAPSWITCH_BENCHMARK=1 swift test -c release --no-parallel --filter Benchmark
 ```
 
 The metadata benchmark times a full scan and layout versus cached selection validation on open windows. The workload benchmark times selection, pin matching and search across 10, 30 and 60 synthetic windows. Both print timing statistics without titles, take no screenshots and leave focus unchanged.
+
+For live ⌘Tab comparisons and reproducible resource measurements, see the [benchmark guide](Benchmarks/README.md).
 
 For real switches, **Settings → Copy Diagnostics** includes median and 95th percentile timing across up to 100 confirmed switches in the running process. Timing starts when the keyboard event tap receives the modifier release and ends after focus confirmation. Clicks, number jumps, cancelled operations and failed activations are excluded. Restart between scenarios to isolate samples. Check the last activation status for failures.
 

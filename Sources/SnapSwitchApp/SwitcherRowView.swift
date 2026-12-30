@@ -41,6 +41,11 @@ final class SwitcherRowView: NSView {
         layer?.cornerRadius = 10
         layer?.borderWidth = 2
 
+        if item.isApplicationOnly {
+            installApplicationIcon(icon, name: item.appName, size: 32)
+            updateSelectionAppearance()
+            return
+        }
         setupUI(item: item, icon: icon, badgeText: badgeText, showBadge: showBadge)
         updateSelectionAppearance()
     }
@@ -247,6 +252,11 @@ final class SwitcherThumbnailCardView: NSView {
         layer?.cornerRadius = 12
         layer?.borderWidth = 3.0
 
+        if item.isApplicationOnly {
+            installApplicationIcon(icon, name: item.appName, size: min(80, min(frame.width, frame.height) * 0.64))
+            updateSelectionAppearance()
+            return
+        }
         setupUI(
             item: item,
             icon: icon,
@@ -457,5 +467,21 @@ final class SwitcherThumbnailCardView: NSView {
             layer?.backgroundColor = NSColor.clear.cgColor
             layer?.borderColor = NSColor.clear.cgColor
         }
+    }
+}
+
+private extension NSView {
+    func installApplicationIcon(_ icon: NSImage, name: String, size: CGFloat) {
+        let view = NSImageView(image: icon)
+        view.imageScaling = .scaleProportionallyUpOrDown
+        view.translatesAutoresizingMaskIntoConstraints = false
+        view.setAccessibilityLabel(name)
+        addSubview(view)
+        NSLayoutConstraint.activate([
+            view.centerXAnchor.constraint(equalTo: centerXAnchor),
+            view.centerYAnchor.constraint(equalTo: centerYAnchor),
+            view.widthAnchor.constraint(equalToConstant: size),
+            view.heightAnchor.constraint(equalToConstant: size)
+        ])
     }
 }

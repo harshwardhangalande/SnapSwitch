@@ -71,6 +71,7 @@ public enum SwitcherLayoutCalculator {
     ) -> SwitcherPanelGeometry {
         calculate(
             windowBounds: windows.map(\.bounds),
+            iconOnly: Set(windows.indices.filter { windows[$0].isApplicationOnly }),
             displayMode: displayMode,
             maxPanelWidth: maxPanelWidth,
             showFooter: showFooter, options: options, maxPanelHeight: maxPanelHeight
@@ -79,6 +80,7 @@ public enum SwitcherLayoutCalculator {
 
     public static func calculate(
         windowBounds: [CGRect],
+        iconOnly: Set<Int> = [],
         displayMode: SwitcherDisplayMode,
         maxPanelWidth: CGFloat,
         showFooter: Bool,
@@ -137,8 +139,9 @@ public enum SwitcherLayoutCalculator {
                 ? min(1.5, max(0.65, sqrt(8 / CGFloat(itemCount)))) : 1
             let height = min(280, max(72, (CGFloat(options.previewHeight) * scale).rounded()))
             let cardHeight = Self.cardHeight - previewHeight + height
-            let cardWidths = windowBounds.map { bounds in
-                min(availableContentWidth, max(122, (cardWidth(forWindowBounds: bounds) * height / previewHeight).rounded()))
+            let cardWidths = windowBounds.enumerated().map { index, bounds -> CGFloat in
+                if iconOnly.contains(index) { return min(cardHeight, 120) }
+                return min(availableContentWidth, max(122, (cardWidth(forWindowBounds: bounds) * height / previewHeight).rounded()))
             }
 
             // Pack cards left-to-right into rows up to availableContentWidth.

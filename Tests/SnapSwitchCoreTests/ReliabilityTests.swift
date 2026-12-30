@@ -115,6 +115,76 @@ struct ReliabilityTests {
         return env
     }
 
+    @Test func onlyDeferSelfGeneratedRefreshes() {
+        #expect(WorkspaceRefreshPolicy.delay(sinceCommit: .milliseconds(20), externalActivation: false) > .milliseconds(110))
+        #expect(WorkspaceRefreshPolicy.delay(sinceCommit: .milliseconds(20), externalActivation: true) == .milliseconds(70))
+        #expect(WorkspaceRefreshPolicy.delay(sinceCommit: nil, externalActivation: false) == .milliseconds(70))
+    }
+
+    @MainActor @Test func activeMembershipSkipsTopologyAndVerifiesFocus() async {
+        var env = environment()
+        env.activeSpace = { 2 }
+        env.displays = { Issue.record("Unnecessary topology scan"); return [] }
+        var checks = 0
+        env.hasFocus = { _ in checks += 1; return true }
+        let result = await WindowActivator.activate(window: window(1), config: .default, environment: env)
+        #expect(result.outcome == .instant && checks == 1)
+    }
+
+    @MainActor @Test func displayChangeDuringRaiseRequiresRevalidation() async {
+        var env = environment()
+        var active: SpaceID = 2
+        env.activeSpace = { active }
+        env.focus = { _, _ in active = 1 }
+        env.displays = { [display(active)] }
+        let result = await WindowActivator.activate(window: window(1), config: .default, environment: env)
+        #expect(result.outcome == .spaceTimeout)
+    }
+
+    @MainActor @Test func inaccessibleTargetIsNeverReportedAsFocused() async {
+        var env = environment()
+        env.activeSpace = { 2 }
+        var access = true
+        env.focus = { _, _ in access = false }
+        env.hasFocus = { _ in access }
+        let result = await WindowActivator.activate(window: window(1), config: .default, environment: env)
+        #expect(result.outcome == .incorrectFocus)
+    }
+
+    @MainActor @Test func repeatedAccessLossAndRecoveryDoNotCarryFocusForward() async {
+        var env = environment()
+        var permitted = true
+        var actual: WindowID?
+        env.activeSpace = { 2 }
+        env.focus = { item, _ in if permitted { actual = item.id } }
+        env.hasFocus = { permitted && actual == $0.id }
+        for i in 0..<100 {
+            permitted = i.isMultiple(of: 2)
+            let target = window(WindowID(i + 1))
+            let result = await WindowActivator.activate(window: target, config: .default, environment: env)
+            #expect(result.outcome == (permitted ? .instant : .incorrectFocus))
+            #expect((actual == target.id) == permitted)
+        }
+    }
+
+    @MainActor @Test func monitorDisconnectDuringJumpCannotConfirmOnAnotherDisplay() async {
+        var env = environment()
+        var connected = true
+        env.activeSpace = { 1 }
+        env.displays = {
+            connected ? [display(1, id: "external"), display(1)] : [display(2)]
+        }
+        env.cursorDisplay = { "external" }
+        env.jump = { _, _, _, displayID, _ in
+            #expect(displayID == "external")
+            connected = false
+            return SpaceJumpResult(backendID: "mock", stepsPosted: 1, settled: true,
+                                   beforeSpaceID: 1, afterSpaceID: 2, elapsedMilliseconds: 2)
+        }
+        let report = await WindowActivator.activate(window: window(3), config: .default, environment: env)
+        #expect(report.outcome == .spaceTimeout)
+    }
+
     @MainActor @Test("A completed jump still needs the exact window to receive focus")
     func confirmedJump() async {
         var env = environment()

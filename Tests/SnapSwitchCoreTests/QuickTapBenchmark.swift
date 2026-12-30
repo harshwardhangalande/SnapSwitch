@@ -62,6 +62,12 @@ func switchingWorkloadBenchmark() throws {
             return WindowItem(id: WindowID(index + 1), pid: pid_t(index % 5 + 1), appName: app,
                               bundleIdentifier: app, title: "Document \(index)", bounds: .zero, spaceIDs: [1])
         }
+        var oldMRU = MRUTracker(initialIDs: windows.map(\.id))
+        var newMRU = oldMRU
+        var oldOrder = windows
+        var newOrder = windows
+        var reorder: [Double] = []
+        var promote: [Double] = []
         var selections: [Double] = []
         var searches: [Double] = []
         for iteration in 0..<510 {
@@ -73,12 +79,23 @@ func switchingWorkloadBenchmark() throws {
             let result = WindowSearch.ranked(visible, query: "dcm 4", displays: [], privateIDs: [], aliases: [:])
             let end = ContinuousClock.now
             try #require(index.map { visible[$0].id } == 3 && pins.slots[5] == 5 && !result.isEmpty)
+            let target = windows[(iteration + 1) % 2]
+            let before = ContinuousClock.now
+            oldMRU.recordFocus(windowID: target.id)
+            oldOrder = oldMRU.orderedWindows(from: oldOrder)
+            let between = ContinuousClock.now
+            newMRU.promote(target, in: &newOrder)
+            let after = ContinuousClock.now
+            try #require(oldOrder == newOrder && oldMRU.orderedIDs == newMRU.orderedIDs)
             if iteration >= 10 {
+                reorder.append(Double((between - before).components.attoseconds) / 1e15)
+                promote.append(Double((after - between).components.attoseconds) / 1e15)
                 selections.append(Double((middle - start).components.attoseconds) / 1e15)
                 searches.append(Double((end - middle).components.attoseconds) / 1e15)
             }
         }
-        for (name, values) in [("Rules + quick selection", selections), ("Pin resolution + search", searches)] {
+        for (name, values) in [("Full MRU reorder", reorder), ("In-place MRU promotion", promote),
+                               ("Rules + quick selection", selections), ("Pin resolution + search", searches)] {
             let sorted = values.sorted()
             print(String(format: "%@ (%d synthetic windows, 500 samples): median %.4f ms, p95 %.4f ms",
                          name, count, (sorted[249] + sorted[250]) / 2, sorted[474]))
