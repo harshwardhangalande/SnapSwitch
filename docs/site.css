@@ -182,8 +182,13 @@ h1 em { font-style: normal; color: var(--green); }
 }
 #demoGrid { position: relative; min-width: 0; flex: 0 1 auto; }
 #demoGrid:empty { display: none; }
-#demoGrid.many { flex-wrap: wrap; justify-content: center; }
-.many .hud-card { width: min(28%,270px); }
+/* Give percentage-sized previews a definite width to resolve against when wrapping. */
+#demoGrid.many {
+  width: min(100%,900px);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.many .hud-card { width: min(31%,270px); }
 #demoDock {
   border-left: 1px solid #ffffff42;
   padding-inline: 1.6% 0;
