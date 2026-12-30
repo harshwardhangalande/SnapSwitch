@@ -53,7 +53,7 @@
       <div class="intro">
         <svg id="tunnel" viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true"></svg>
         <a class="version" href="https://github.com/harshwardhangalande/SnapSwitch/releases/tag/v1.1.2">v1.1.2 <span>•</span> For macOS</a>
-        <h1>Switch windows.<br><em>Skip the slide.</em></h1>
+        <h1><span>Switch windows.</span> <em>Skip the slide.</em></h1>
         <p>Jump between Mac windows and Spaces with <b>⌘ Tab.</b></p>
         <div class="actions">
           <a class="btn" href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.2/SnapSwitch-1.1.2-arm64.dmg"><svg class="icon"><use href="#download"/></svg>Download for Mac</a>
@@ -97,7 +97,14 @@
           <div class="controls arrows">
             <button aria-label="Previous feature" data-step="-1"><svg class="icon"><use href="#arrow"/></svg></button>
             <button aria-label="Next feature" data-step="1"><svg class="icon"><use href="#arrow"/></svg></button>
-            <span id="counter" aria-live="polite"></span>
+            <button id="rotation" aria-label="Pause automatic feature rotation" hidden>
+              <svg viewBox="0 0 40 40" aria-hidden="true">
+                <circle cx="20" cy="20" r="18" pathLength="100"/>
+                <path class="pause" d="M14 13h4v14h-4zm8 0h4v14h-4z"/>
+                <path class="play" d="M15 12l13 8-13 8z"/>
+              </svg>
+            </button>
+            <span id="counter"></span>
           </div>
         </div>
         <div class="slides" tabindex="0" role="region" aria-label="Switcher features">
@@ -227,7 +234,7 @@
 
           </div>
         </div>
-        <p class="footnote">Apple M1 · 8 GB · macOS 27.3.1 · Built-in display · SnapSwitch v1.1.1 build 10. Each switcher ran separately for 10 transitions, five in each direction. Frame timing depends on capture cadence. Results will vary across Macs.</p>
+        <p class="footnote">Each switcher ran separately for 10 transitions, five in each direction. Frame timing depends on capture cadence. Results will vary across Macs.</p>
         <div class="split-grid outcomes">
           <div class="split-col">
             <div class="tier-head"><h3>120 rapid switches</h3></div>

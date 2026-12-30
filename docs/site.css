@@ -145,6 +145,7 @@ h1 {
   margin: .22em auto .13em;
   letter-spacing: .002em;
 }
+h1 span,h1 em { display: block; }
 h1 em { font-style: normal; color: var(--green); }
 .intro p { font-size: clamp(18px,1.85vw,30px); letter-spacing: -.024em; line-height: 1.4; }
 .intro b { white-space: nowrap; font-weight: 500; }
@@ -397,6 +398,24 @@ kbd:first-child { font-size: clamp(26px,2.2vw,38px); padding: .38em .54em; min-w
 }
 .arrows button:hover { background: #9dffbb; color: var(--ink); }
 .arrows button:first-child { transform: rotate(180deg); }
+#rotation {
+  width: 44px;
+  height: 44px;
+  color: var(--green);
+  background: transparent;
+  border: 1px solid #42716c;
+}
+#rotation svg { width: 100%; fill: currentColor; }
+#rotation circle {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-dasharray: 100;
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+#rotation:hover { color: var(--cream); }
+#rotation.paused .pause,#rotation:not(.paused) .play { display: none; }
 #counter { color: #bed9d8; font-size: 14px; }
 .slides {
   display: flex;
@@ -517,9 +536,85 @@ footer b,footer div>a:not(.brand) { display: block; margin-bottom: 10px; }
 footer div>a:not(.brand) { font-size: 15px; color: #c4d5d7; }
 footer div>a:hover:not(.brand) { color: var(--green); }
 
-@media(prefers-reduced-motion:no-preference) {
+@keyframes rise {
+  from { opacity: 0; transform: translateY(var(--rise,16px)); }
+}
+@keyframes enter-side {
+  from { opacity: 0; transform: translateX(var(--side,50px)); }
+}
+@keyframes light-up {
+  from { opacity: 0; }
+}
+@keyframes grow-bar {
+  from { transform: scaleX(0); }
+}
+@keyframes countdown {
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: 0; }
+}
+
+@media screen and (prefers-reduced-motion:no-preference) {
   html,.slides { scroll-behavior: smooth; }
+  .intro .version,h1 span,h1 em,.intro p,.intro .actions {
+    animation: rise .7s cubic-bezier(.25,.46,.45,.94) backwards;
+  }
+  h1 span { animation-delay: 70ms; }
+  h1 em { animation-delay: 150ms; }
+  .intro p { animation-delay: 230ms; }
+  .intro .actions { animation-delay: 300ms; }
+  #tunnel g { animation: light-up .6s ease-out backwards; }
+  .demo,.arrived {
+    --rise: 50px;
+    animation: rise .5s ease-out backwards;
+  }
+  .demo { animation-delay: .34s; animation-duration: .7s; }
+  .slides article.arrived:nth-child(even),.updates details.arrived:nth-child(2),.outcomes .arrived + .arrived {
+    animation-delay: 90ms;
+  }
+  .updates details.arrived:nth-child(3) { animation-delay: 180ms; }
+  .graph.arrived .track div {
+    transform-origin: left;
+    animation: grow-bar .65s .22s ease-out backwards;
+  }
+  .graph.arrived .time-row:nth-child(2) .track div { animation-delay: .31s; }
+  .graph.arrived .time-row:nth-child(3) .track div { animation-delay: .4s; }
   .track div { transition: width .3s; }
+  #rotation circle { animation: countdown 8s linear infinite paused; }
+  .btn,.arrows button,.slides svg {
+    transition: translate .25s ease-out, background-color .25s, color .25s;
+  }
+  .downloads[open] div,nav.open,section details[open] > :not(summary) {
+    --rise: 8px;
+    animation: rise .24s ease-out;
+  }
+  .downloads summary .icon,section summary::after { transition: transform .25s; }
+  .downloads[open] summary .icon { transform: rotate(180deg); }
+  section details[open] summary::after { content: "+"; transform: rotate(45deg); }
+}
+
+@media screen and (min-width:851px) and (prefers-reduced-motion:no-preference) {
+  #features,#comparison,#build { overflow-x: clip; }
+  .feature-layout > .arrived:first-child,.split > .arrived,.install > .arrived {
+    animation: enter-side 1.2s cubic-bezier(.39,.575,.565,1) backwards;
+  }
+  .feature-layout > :first-child,.split > :first-child,.install > :first-child { --side: -50px; }
+}
+
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  #demoDock button { transition: transform .2s; }
+  .btn:hover,.arrows button:hover { translate: 0 -3px; }
+  .slides article:hover svg { translate: 0 -6px; }
+}
+
+@media (prefers-reduced-motion:reduce) {
+  .keys kbd { transition: none; }
+  #demoDock button:hover,.keys:active kbd { transform: none; }
+}
+
+@media(min-width:851px) and (max-width:1080px) {
+  .arrows { gap: 9px; }
+  .arrows button { width: 42px; height: 42px; }
+  #counter { font-size: 12px; }
 }
 
 @media(min-width:1081px) and (max-aspect-ratio: 3/2) {

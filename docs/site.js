@@ -12,11 +12,12 @@ function drawTunnel() {
     ["#00cebf", "#9a4eef", "#3dffb0", "#03cbbd"],
     ["#00d6d6", "#07adcf", "#976bff", "#099782"]
   ];
-  let defs = "", tiles = "";
+  let defs = "";
+  const boundaries = [-85, 142, 256, 335, 393, 439, 477, 509];
+  const columns = Array(boundaries.length - 1).fill("");
   colors.forEach((row, i) => {
     const base = i % 5;
     const right = i >= 5;
-    const boundaries = [-85, 142, 256, 335, 393, 439, 477, 509];
     for (let c = 0; c < boundaries.length - 1; c++) {
       const color = row[Math.min(c, 3)];
       const id = "tile" + i + "-" + c;
@@ -38,10 +39,13 @@ function drawTunnel() {
       const bright = (base === 1 && !c) || (right && base === 0 && !c);
       defs += '<linearGradient id="' + id + '" x1="0" y1="0" x2=".7" y2="1">' +
         '<stop stop-color="' + color + '" stop-opacity=".08"/><stop offset="1" stop-color="' + color + '"/></linearGradient>';
-      tiles += '<path d="' + d + 'Z" stroke="' + color + '" stroke-width="1.5" fill="url(#' + id +
+      columns[c] += '<path d="' + d + 'Z" stroke="' + color + '" stroke-width="1.5" fill="url(#' + id +
         ')" opacity="' + (bright ? 1 : .84) * Math.pow(.63,c) + '" fill-opacity="' + (bright ? .98 : .62) + '"/>';
     }
   });
+  const tiles = columns.map((paths, index) =>
+    '<g style="animation-delay:' + (columns.length - 1 - index) * 65 + 'ms">' + paths + '</g>'
+  ).join("");
   document.getElementById("tunnel").innerHTML = "<defs>" + defs + "</defs>" + tiles;
 }
 drawTunnel();
@@ -79,15 +83,72 @@ function updateCounter() {
   const first = slideIndex() + 1;
   document.getElementById("counter").textContent = first + (visible === 1 ? "" : "–" + (first + visible - 1)) + " / " + cards.length;
 }
-document.querySelectorAll("[data-step]").forEach(button => button.addEventListener("click", () => {
+function advanceFeatures(direction) {
   const step = cards[1].offsetLeft - cards[0].offsetLeft;
   const count = Math.round((slides.scrollWidth - slides.clientWidth) / step) + 1;
-  slides.scrollTo({left: ((slideIndex() + Number(button.dataset.step) + count) % count) * step});
+  const next = (slideIndex() + direction + count) % count;
+  slides.scrollTo({left: next * step});
+}
+document.querySelectorAll("[data-step]").forEach(button => button.addEventListener("click", () => {
+  setRotation(false);
+  advanceFeatures(Number(button.dataset.step));
 }));
 slides.addEventListener("scroll", updateCounter);
 window.addEventListener("resize", updateCounter);
 updateCounter();
 
+// Use the visible progress ring as the carousel clock so pausing freezes both.
+const motion = matchMedia("(prefers-reduced-motion: no-preference)");
+const rotation = document.getElementById("rotation");
+const progress = rotation.querySelector("circle");
+let inView = false;
+let rotating = true;
+function syncRotation() {
+  const running = rotating && inView && motion.matches && !document.hidden && !slides.matches(":hover");
+  progress.style.animationPlayState = running ? "running" : "paused";
+}
+function setRotation(enabled) {
+  rotating = enabled;
+  rotation.classList.toggle("paused", !enabled);
+  rotation.setAttribute("aria-label", (enabled ? "Pause" : "Play") + " automatic feature rotation");
+  syncRotation();
+}
+rotation.addEventListener("click", () => setRotation(!rotating));
+progress.addEventListener("animationiteration", () => {
+  if (progress.style.animationPlayState === "running") advanceFeatures(1);
+});
+for (const event of ["focusin", "pointerdown", "wheel"]) {
+  slides.addEventListener(event, () => setRotation(false), {passive: true});
+}
+slides.addEventListener("pointerenter", syncRotation);
+slides.addEventListener("pointerleave", syncRotation);
+document.addEventListener("visibilitychange", syncRotation);
+if ("IntersectionObserver" in window) {
+  const visibility = new IntersectionObserver(([entry]) => {
+    inView = entry.intersectionRatio >= 0.5;
+    syncRotation();
+  }, {threshold: 0.5});
+  visibility.observe(slides);
+  const configureMotion = () => {
+    rotation.hidden = !motion.matches;
+    syncRotation();
+  };
+  motion.addEventListener("change", configureMotion);
+  configureMotion();
+
+  // Reveal once. Content remains visible if scripting or observation is unavailable.
+  const reveal = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      entry.target.classList.add("arrived");
+      reveal.unobserve(entry.target);
+    }
+  }, {rootMargin: "0px 24px 24px"});
+  document.querySelectorAll(
+    ".feature-layout > div:first-child, .slides article, .updates details, .split > div, " +
+    ".split-col, #comparison details, .install > div, footer .wrap"
+  ).forEach(element => reveal.observe(element));
+}
 
 (() => {
   const metrics = document.querySelectorAll("[data-metric]");
