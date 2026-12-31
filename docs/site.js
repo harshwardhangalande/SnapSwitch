@@ -227,9 +227,12 @@ if ("IntersectionObserver" in window) {
   }
   const startingWindows = () => initialWindows.filter(w => !w.closed).map(w => ({ ...w }));
   let openWindows = startingWindows();
-  let windows = openWindows;
+  let windows = [...openWindows];
   const pins = new Map();
   let selected = 1;
+  // Browsing, pinning and filtering never count as opening a window.
+  const initialHistory = () => [windows[selected], ...windows.filter((_, i) => i !== selected)];
+  let history = initialHistory();
   let peeking = false;
 
   const demoEl = document.getElementById("switcherDemo");
@@ -245,9 +248,27 @@ if ("IntersectionObserver" in window) {
   const pinBtn = demoEl.querySelector('[data-action="pin"]');
   const searchBtn = demoEl.querySelector('[data-action="search"]');
 
+  function freeSlots() {
+    const reserved = new Set(pins.values());
+    return [1,2,3,4,5,6,7,8,9].filter(n => !reserved.has(n));
+  }
+
   function digits() {
-    const free = [1,2,3,4,5,6,7,8,9].filter(n => !pins.has(n));
-    return openWindows.map(win => [...pins].find(([, id]) => win.id === id)?.[0] ?? free.shift());
+    const free = freeSlots();
+    return windows.map(win => pins.get(win.id) ?? free.shift());
+  }
+
+  function browseOrder() {
+    return [...openWindows].sort((a,b) => (pins.get(a.id) ?? 10) - (pins.get(b.id) ?? 10));
+  }
+
+  function activate(win, message) {
+    history = [win, ...history.filter(other => other !== win)];
+    peeking = false;
+    if (!search.hidden) setSearching(false);
+    windows = browseOrder();
+    selected = windows.indexOf(win);
+    render(message);
   }
 
   function matchScore(win, term) {
@@ -273,7 +294,7 @@ if ("IntersectionObserver" in window) {
 
   function filterWindows() {
     const terms = search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
-    windows = openWindows.map(win => {
+    windows = browseOrder().map(win => {
       const scores = terms.map(term => matchScore(win, term));
       return {win, score: scores.includes(0) ? -1 : scores.reduce((a,b) => a+b, 0)};
     }).filter(x => x.score >= 0).sort((a,b) => b.score - a.score).map(x => x.win);
@@ -281,14 +302,17 @@ if ("IntersectionObserver" in window) {
     render();
   }
 
-  function toggleSearch() {
+  function setSearching(active) {
     peeking = false;
-    search.hidden = !search.hidden;
-    searchBtn.setAttribute("aria-expanded", String(!search.hidden));
-    searchBtn.textContent = search.hidden ? "/ Search" : "Esc Exit search";
+    search.hidden = !active;
+    searchBtn.setAttribute("aria-expanded", String(active));
+    searchBtn.textContent = active ? "Esc Exit search" : "/ Search";
     search.value = "";
+    (active ? search : demoEl).focus({preventScroll:true});
+  }
+  function toggleSearch() {
+    setSearching(search.hidden);
     filterWindows();
-    (search.hidden ? demoEl : search).focus({preventScroll:true});
   }
   search.addEventListener("input", filterWindows);
 
@@ -330,12 +354,10 @@ if ("IntersectionObserver" in window) {
       }
       button.appendChild(icon);
       button.addEventListener("click", () => {
-        openWindows.unshift({ ...app, closed: false });
-        windows = openWindows;
-        selected = 0;
-        peeking = false;
-        render("Reopened " + app.app);
-        gridEl.firstElementChild.focus({preventScroll:true});
+        const reopened = { ...app, closed: false };
+        openWindows.unshift(reopened);
+        activate(reopened, "Reopened " + app.app);
+        gridEl.children[selected].focus({preventScroll:true});
       });
       dockEl.appendChild(button);
     }
@@ -348,7 +370,7 @@ if ("IntersectionObserver" in window) {
     demoEl.querySelectorAll("[data-action]").forEach(btn => {
       btn.disabled = !windows.length && !["reset", "search"].includes(btn.dataset.action);
     });
-    const isPinned = [...pins.values()].includes(windows[selected]?.id);
+    const isPinned = pins.has(windows[selected]?.id);
     pinBtn.setAttribute("aria-pressed", String(isPinned));
     pinBtn.textContent = isPinned ? "P Unpin" : "P Pin";
     pinBtn.disabled = !search.hidden || !windows.length;
@@ -374,8 +396,8 @@ if ("IntersectionObserver" in window) {
       card.setAttribute("role", "option");
       card.setAttribute("aria-selected", idx === selected ? "true" : "false");
 
-      const number = numbers[openWindows.indexOf(win)];
-      const pinned = pins.get(number) === win.id;
+      const number = numbers[idx];
+      const pinned = pins.has(win.id);
       card.setAttribute("aria-label", [win.app, win.title, win.space, pinned ? "Pinned to " + number : ""].join(" "));
       card.tabIndex = idx === selected ? 0 : -1;
       card.title = win.app + " — " + win.title + " · " + win.space;
@@ -384,8 +406,7 @@ if ("IntersectionObserver" in window) {
         (win.minimized || win.hidden ? '<span class="state">' + (win.minimized ? "Minimized" : "Hidden") + '</span>' : '');
 
       card.addEventListener("click", () => {
-        selected = idx;
-        render(`Selected: ${win.app} — ${win.title}`);
+        activate(win);
       });
       gridEl.appendChild(card);
     });
@@ -401,10 +422,11 @@ if ("IntersectionObserver" in window) {
   function act(type) {
     if (type === "reset") {
       pins.clear();
-      if (!search.hidden) toggleSearch();
+      if (!search.hidden) setSearching(false);
       openWindows = startingWindows();
-      windows = openWindows;
+      windows = browseOrder();
       selected = 1;
+      history = initialHistory();
       peeking = false;
       render("Reset demo windows.");
       return;
@@ -414,16 +436,15 @@ if ("IntersectionObserver" in window) {
 
     const current = windows[selected];
     if (type === "pin" && search.hidden) {
-      const slot = [...pins].find(([, id]) => id === current.id)?.[0];
-      if (slot) {
-        pins.delete(slot);
-        render("Unpinned " + current.app);
-      } else {
-        const free = [1,2,3,4,5,6,7,8,9].find(n => !pins.has(n));
-        pins.set(free, current.id);
-        render(current.app + " pinned to " + free);
-      }
-    } else if (type === "next") {
+      const slot = pins.get(current.id);
+      if (slot) pins.delete(current.id);
+      else pins.set(current.id, freeSlots()[0]);
+      windows = browseOrder();
+      selected = windows.indexOf(current);
+      render(slot ? "Unpinned " + current.app : current.app + " pinned to " + pins.get(current.id));
+    } else if (type === "next" && search.hidden) {
+      activate(history[1] ?? history[0]);
+    } else if (type === "forward" || type === "next") {
       selected = (selected + 1) % windows.length;
       render();
     } else if (type === "prev") {
@@ -438,9 +459,10 @@ if ("IntersectionObserver" in window) {
     } else if (type === "close") {
       peeking = false;
       openWindows = openWindows.filter(w => w !== current);
+      history = history.filter(w => w !== current);
       windows.splice(selected, 1);
-      for (const [slot, id] of pins) if (id === current.id) pins.delete(slot);
-      selected = Math.max(0, Math.min(selected, windows.length - 1));
+      selected = search.hidden ? Math.max(0, windows.indexOf(history[0])) :
+        Math.max(0, Math.min(selected, windows.length - 1));
       render(search.hidden ? `Closed ${current.app}. Click its icon to reopen.` : `Closed ${current.app}.`);
     } else if (type === "hide") {
       if (current.fullScreen && !current.hidden) {
@@ -477,7 +499,10 @@ if ("IntersectionObserver" in window) {
     if (event.target === search && !(peeking && k === "Escape")) {
       if (k === "ArrowDown" || k === "ArrowUp") {
         event.preventDefault();
-        act(k === "ArrowDown" ? "next" : "prev");
+        act(k === "ArrowDown" ? "forward" : "prev");
+      } else if (k === "Enter" && windows.length) {
+        event.preventDefault();
+        activate(windows[selected]);
       }
       return;
     }
@@ -490,7 +515,7 @@ if ("IntersectionObserver" in window) {
       act("pin");
     } else if (k === "ArrowRight" || k === "ArrowDown") {
       event.preventDefault();
-      act("next");
+      act("forward");
     } else if (k === "ArrowUp" || k === "ArrowLeft") {
       event.preventDefault();
       act("prev");
@@ -514,9 +539,7 @@ if ("IntersectionObserver" in window) {
       const target = digits().indexOf(Number(k));
       if (target >= 0 && target < windows.length) {
         event.preventDefault();
-        selected = target;
-        peeking = false;
-        render(`Jumped directly to #${k}: ${windows[target].app}`);
+        activate(windows[target], `Jumped directly to #${k}: ${windows[target].app}`);
       }
     }
   });
