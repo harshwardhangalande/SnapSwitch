@@ -8,8 +8,15 @@
   <meta name="description" content="Jump between windows and Spaces with Command-Tab. Try SnapSwitch in your browser, compare fullscreen switching times and download v1.1.2 for Apple Silicon.">
   <link rel="icon" href="mark.svg">
   <link rel="preload" href="fonts/anton.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="site.css?v=trails-1">
-  <script defer src="site.js?v=trails-1"></script>
+  <link rel="stylesheet" href="site.css?v=arc-1">
+  <script>
+    // Keep the foreground and SVG on one timeline, even on a slow connection.
+    if (!location.hash && matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+      document.documentElement.classList.add("arc-loading");
+      setTimeout(() => document.documentElement.classList.remove("arc-loading"), 1200);
+    }
+  </script>
+  <script defer src="site.js?v=arc-1"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -52,7 +59,7 @@
   <main id="main">
     <section class="hero">
       <div class="intro">
-        <svg id="window-trails" viewBox="0 0 1600 850" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <svg id="window-arc" viewBox="0 0 1600 800" preserveAspectRatio="none" aria-hidden="true"></svg>
         <a class="version" href="https://github.com/harshwardhangalande/SnapSwitch/releases/tag/v1.1.2">v1.1.2 <span>•</span> For macOS</a>
         <h1><span>Switch windows.</span> <em>Skip the slide.</em></h1>
         <p>Jump between Mac windows and Spaces with <b>⌘ Tab.</b></p>

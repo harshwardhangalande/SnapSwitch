@@ -1,38 +1,103 @@
-// Reuse one window silhouette so the outlines stay in register as colour rises.
-function drawWindows() {
-  const stage = document.querySelector("#window-trails");
-  const edge = (id, dark, mid, light) =>
-    '<linearGradient id="' + id + '" x1="0" y1="1" x2=".92" y2=".08">' +
-    '<stop stop-color="' + dark + '"/><stop offset=".48" stop-color="' + mid + '"/>' +
-    '<stop offset=".86" stop-color="' + light + '"/><stop offset="1" stop-color="' + mid + '"/></linearGradient>';
+// Project the window, title bar and controls onto the same concentric arc.
+function drawArc() {
+  const palette = [
+    ["#baff5f", "#32ef70", "#00aa6f", "#00453e"],
+    ["#70ffe9", "#07dbba", "#00869e", "#022944"],
+    ["#c5b2ff", "#9065ff", "#5537dc", "#212071"],
+    ["#daff85", "#b1ff23", "#52c933", "#007c58"],
+    ["#a3faff", "#2dbef9", "#3463ed", "#282181"],
+    ["#7affbe", "#09e181", "#02a395", "#004746"]
+  ];
+  const rows = [
+    [1, 4, 5, 1, 2, 0, 1, 3, 2],
+    [2, 5, 0, 1, 2, 1, 4, 1, 5],
+    [1, 3, 2, 0, 1, 5, 1, 2, 1],
+    [2, 5, 1, 3, 4, 5, 2, 4, 5],
+    [1, 4, 2, 5, 1, 1, 3, 2, 1]
+  ];
+  const gradients = palette.map((colors, i) => {
+    const stops = colors.map((color, j) =>
+      '<stop offset="' + [0, .35, .72, 1][j] + '" stop-color="' + color + '"/>');
+    return '<linearGradient id="arc-' + i + '" x2=".65" y2="1">' + stops.join("") + '</linearGradient>';
+  }).join("");
 
-  const defs = edge("jade", "#025451", "#00e599", "#dcff94") +
-    edge("iris", "#142479", "#9065ff", "#76fff8") +
-    '<rect id="pane" x="-205" y="-147" width="410" height="294" rx="27"/>';
-  const bands = Array(7).fill("");
-  const framesPerBand = 6;
-  const frameCount = bands.length * framesPerBand;
-  let lines = "";
-  for (let i = 0; i < frameCount; i++) {
-    const t = i / (frameCount - 1);
-    const x = 260 - 442 * t;
-    const y = 700 - 670 * t + 70 * Math.sin(Math.PI * t);
-    const angle = -65 + 102 * t;
-    const scale = .44 + 1.02 * t;
-    const transform = 'translate(' + x + ' ' + y + ') rotate(' + angle + ') scale(' + scale + ' ' + (.82 * scale) + ')';
-    const pane = '<use href="#pane" transform="' + transform + '"';
-    lines += pane + '/>';
-    bands[Math.floor(i / framesPerBand)] += pane + ' fill-opacity=".045" stroke-width="1.5"/>';
+  function pane(row, column, tone) {
+    const angle = (column + (row % 2 ? .30 : -.17)) * .198;
+    function project(x, y) {
+      const a = angle + (x - .5) * .94 * .198;
+      const radius = 1440 - 175 * (row + .92 * y);
+      return [800 + radius * Math.sin(a), 1360 - radius * Math.cos(a)];
+    }
+    const format = values => values.map(v => v.toFixed(2)).join(" ");
+    const point = (x, y) => format(project(x, y));
+    // Fit a quadratic through the midpoint of a projected horizontal edge.
+    function edge(from, to, y) {
+      const a = project(from, y), b = project(to, y);
+      const control = project((from + to) / 2, y).map((v, i) => 2 * v - (a[i] + b[i]) / 2);
+      return "Q" + format(control) + " " + format(b);
+    }
+    const rx = .053, ry = .08, bar = .177;
+    const outline = "M" + point(rx, 0) + edge(rx, 1 - rx, 0) +
+      "Q" + point(1, 0) + " " + point(1, ry) + "L" + point(1, 1 - ry) +
+      "Q" + point(1, 1) + " " + point(1 - rx, 1) + edge(1 - rx, rx, 1) +
+      "Q" + point(0, 1) + " " + point(0, 1 - ry) + "L" + point(0, ry) +
+      "Q" + point(0, 0) + " " + point(rx, 0) + "Z";
+    const toolbar = "M" + point(0, bar) + edge(0, 1, bar);
+    const dots = [.072, .126, .18].map(x => {
+      const [cx, cy] = project(x, bar / 2);
+      const [vx, vy] = project(x + .016, bar / 2);
+      const [wx, wy] = project(x, bar / 2 + .024);
+      const matrix = format([vx - cx, vy - cy, wx - cx, wy - cy, cx, cy]);
+      return '<circle r="1" transform="matrix(' + matrix + ')"/>';
+    }).join("");
+    const id = "pane-" + row + "-" + (column + 4);
+    const opacity = [.35, .4, .6, .94, .9][Math.abs(column)];
+    // A repeatable stagger from the inner arc out, finishing before the shade.
+    const offset = (column * 53 + row * 19 + 440) % 83;
+    const delay = Math.round((390 + (4 - row) * 132 + offset * 9) * .49);
+    return `<g opacity="${opacity}">
+      <path id="${id}" d="${outline}" fill="#02151f" stroke="#7aa7ad" stroke-width="1.65"/>
+      <clipPath id="${id}-clip"><use href="#${id}"/></clipPath>
+      <g clip-path="url(#${id}-clip)">
+        <g class="arc-fill" style="--delay:${delay}ms">
+          <path d="${outline}" fill="url(#arc-${tone})"/>
+          <path d="${outline}" fill="url(#arc-shine)"/>
+          <path d="${toolbar}L${point(1, -.1)} ${point(0, -.1)}Z" fill="#001926" fill-opacity=".19"/>
+          <path d="${outline}" stroke="${palette[tone][0]}" stroke-width="3" fill="none"/>
+        </g>
+        <path d="${toolbar}" stroke="#cefaff" opacity=".5" fill="none" stroke-width="1.25"/>
+        <g fill="#ebffff" opacity=".82">${dots}</g>
+      </g>
+    </g>`;
   }
-  const wing = (gradient, transform) =>
-    '<g transform="' + transform + '">' +
-    '<g stroke="#8dadb8" stroke-opacity=".17" fill="none">' + lines + '</g>' +
-    '<g fill="url(#' + gradient + ')" stroke="url(#' + gradient + ')">' +
-    bands.map((band, i) => '<g class="band" style="--i:' + i + '">' + band + '</g>').join("") +
-    '</g></g>';
-  stage.innerHTML = '<defs>' + defs + '</defs>' + wing("jade", "translate(0 0)") + wing("iris", "translate(1600 0) scale(-1 1)");
+
+  const panes = rows.map((tones, row) =>
+    tones.map((tone, i) => pane(row, i - 4, tone)).join("")).join("");
+  document.getElementById("window-arc").innerHTML = `<defs>${gradients}
+    <linearGradient id="arc-shine" x2=".35" y2="1">
+      <stop stop-color="#fff" stop-opacity=".5"/>
+      <stop offset=".42" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".13"/>
+    </linearGradient>
+  </defs>${panes}`;
 }
-drawWindows();
+
+drawArc();
+const root = document.documentElement;
+if (root.classList.replace("arc-loading", "arc-playing")) {
+  // A visitor who starts navigating should never wait for the intro.
+  const skip = new AbortController();
+  function finishIntro() {
+    root.classList.remove("arc-playing");
+    skip.abort();
+  }
+  for (const event of ["focusin", "pointerdown", "scroll", "hashchange"]) {
+    window.addEventListener(event, finishIntro, {signal: skip.signal, passive: true});
+  }
+  document.querySelector(".demo").addEventListener("animationend", event => {
+    if (event.target === event.currentTarget) finishIntro();
+  }, {signal: skip.signal});
+}
 
 const menu = document.querySelector(".menu");
 const nav = document.querySelector("nav");
