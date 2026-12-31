@@ -139,6 +139,8 @@ public struct HotkeyEventRouter: Sendable, Equatable {
                 }
                 if keyCode == trigger || keyCode == 48 {
                     suppressedKeyCodes.insert(keyCode)
+                    // Only a fresh press advances. Never throttle rapid, deliberate taps.
+                    if isAutorepeat { return (true, nil) }
                     return (true, reverse ? .previous : .next)
                 }
 
@@ -222,18 +224,25 @@ public struct HotkeyEventRouter: Sendable, Equatable {
         if let matched = bindings.first(where: {
             $0.keyCode == keyCode && CGEventFlags(rawValue: $0.modifierFlagsRawValue) == currentModifiers
         }) {
+            suppressedKeyCodes.insert(keyCode)
+            // A held shortcut must not reopen a cancelled or interrupted session.
+            if isAutorepeat { return (true, nil) }
             sessionID &+= 1
             trigger = keyCode
             searching = false
             activeModifierFlagsRawValue = matched.modifierFlagsRawValue
             previousShiftDown = flags.contains(.maskShift)
-            suppressedKeyCodes.insert(keyCode)
             if let profile = options.profiles.first(where: { $0.binding == matched }) {
                 return (true, .startProfile(profile.filter, reverse: reverse))
             }
             return (true, reverse ? .previous : .next)
         }
 
+        // Command can be released before Tab. Consume the tail of that press
+        // until its key-up so it can't move focus in the newly selected app.
+        if isAutorepeat && (keyCode == trigger || keyCode == 48) && suppressedKeyCodes.contains(keyCode) {
+            return (true, nil)
+        }
         return (false, nil)
     }
 

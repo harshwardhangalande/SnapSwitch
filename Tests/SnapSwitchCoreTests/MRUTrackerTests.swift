@@ -44,6 +44,19 @@ struct MRUTrackerTests {
         #expect(tracker.orderedIDs == [2, 1, 4])
     }
 
+    @Test("A provisional app activation never steals the previous window from the actual document")
+    func resolveExternalDocument() {
+        var windows = [makeWindow(1), makeWindow(2, pid: 200), makeWindow(3, pid: 300), makeWindow(4, pid: 300)]
+        var tracker = MRUTracker(initialIDs: windows.map(\.id))
+        tracker.activateApplication(pid: 300, in: &windows)
+        #expect(windows.map(\.id) == [3, 1, 2, 4])
+        tracker.resolveFocus(makeWindow(4, pid: 300), in: &windows)
+        #expect(windows.map(\.id) == [4, 1, 2, 3])
+        #expect(tracker.orderedIDs == windows.map(\.id))
+        tracker.resolveFocus(makeWindow(3, pid: 300), in: &windows)
+        #expect(windows.map(\.id) == [3, 4, 1, 2])
+    }
+
     @Test("Ordered windows preserves MRU sequence")
     func orderedWindowsMatchesMRU() {
         var tracker = MRUTracker(initialIDs: [30, 10])

@@ -89,6 +89,8 @@ public final class SnapSwitchController {
     private var focusRefreshTask: Task<Void, Never>?
     private var cachedAXMetadata: [WindowID: AXWindowMetadata] = [:]
     private var cachedSnapshot: WindowEnumerator.SnapshotResult?
+    // Only keep a Space ID for W, never a closed window title or its preview.
+    private var closedDesktops: [pid_t: (launch: Date, space: SpaceID)] = [:]
     private var activationTask: Task<Void, Never>?
     private var workspaceRefreshTask: Task<Void, Never>?
     private var sessionNumber: UInt64 = 0
@@ -161,6 +163,7 @@ public final class SnapSwitchController {
                 livePins[slot] = item.forDisplay(protected: true)
             }
         }
+        browseWindows = pinMap.displayOrder(browseWindows)
     }
 
     private func scopedWindows(includeDock: Bool = false) -> [WindowItem] {
@@ -168,7 +171,13 @@ public final class SnapSwitchController {
         // Avoid scanning running processes on the normal quick-tap path.
         guard includeDock || overlayPresented || windows.isEmpty,
               let owners = cachedSnapshot?.ownersAcrossSpaces else { return windows }
-        var icons = DockApplication.icons(DockApplication.running(), owners: owners, windows: orderedCache, config: config)
+        let running = DockApplication.running()
+        if !closedDesktops.isEmpty {
+            closedDesktops = closedDesktops.filter { pid, entry in
+                !owners.contains(pid) && running.contains { $0.pid == pid && $0.launched == entry.launch }
+            }
+        }
+        var icons = DockApplication.icons(running, owners: owners, windows: orderedCache, config: config)
         if profile == .app { icons.removeAll { $0.pid != frontPID } }
         if profile == .pinned {
             let pins = PinMap(windows: windows + icons, options: config.options, live: livePins)
@@ -302,6 +311,7 @@ public final class SnapSwitchController {
     }
 
     private func resetInput() {
+        mruTracker.finishApplicationActivation()
         focusRefreshTask?.cancel()
         focusObservation = nil
         tapGeneration &+= 1
@@ -324,6 +334,7 @@ public final class SnapSwitchController {
         discardPreviews()
         cachedAXMetadata = [:]
         cachedSnapshot = nil
+        closedDesktops.removeAll()
         orderedCache = []
         browseWindows = []
         sessionWindows = []
@@ -567,6 +578,7 @@ public final class SnapSwitchController {
             beginOrStep(filter: nil, reverse: action == .previous)
 
         case let .navigate(direction):
+            if !preparePinnedNavigation() { return }
             if stateMachine.isSessionActive && !stateMachine.isVisible {
                 // Arrow navigation needs actual row geometry even before the delay expires.
                 stateMachine.navigationFrames = computeGeometry(
@@ -609,11 +621,25 @@ public final class SnapSwitchController {
         }
     }
 
+    // A second key can arrive before the overlay timer. Step from the previous
+    // window's displayed position, just as we would after the timer has fired.
+    private func preparePinnedNavigation() -> Bool {
+        if stateMachine.isSessionActive && !stateMachine.isVisible &&
+            config.options.pins.contains(where: { $0 != nil }) {
+            apparitionTask?.cancel()
+            applyEffects(stateMachine.handle(.apparitionTimerFired))
+            return stateMachine.isVisible
+        }
+        return true
+    }
+
     private func beginOrStep(filter: ProfileFilter?, reverse: Bool) {
         let opening = !stateMachine.isSessionActive
         if opening {
             initialReverse = reverse
             prepareSessionSnapshot(filter)
+        } else if !preparePinnedNavigation() {
+            return
         }
         let count = sessionWindows.count
         if opening && count == 0 && hasLaunchPins {
@@ -621,9 +647,9 @@ public final class SnapSwitchController {
             return
         }
         let effects = stateMachine.handle(reverse ? .prevPressed(windowCount: count) : .nextPressed(windowCount: count))
-        if opening && !reverse && count > 0 {
-            // Profiles and rules can filter the frontmost window out of the list.
-            let start = sessionWindows.first?.id == orderedCache.first?.id && count > 1 ? 1 : 0
+        if opening && count > 0 {
+            let start = config.options.quickIndex(in: sessionWindows, mru: orderedCache,
+                                                  reverse: reverse, honorSkipQuick: false) ?? 0
             stateMachine.syncWindowCount(count, selected: start)
         }
         if !stateMachine.isSessionActive { hotkeyEngine?.endSession(tapSessionID) }
@@ -667,11 +693,9 @@ public final class SnapSwitchController {
             return
         }
 
-        if action == .togglePin && stateMachine.isSessionActive && !stateMachine.isVisible {
-            apparitionTask?.cancel()
-            applyEffects(stateMachine.handle(.apparitionTimerFired))
-        }
-        // Only perform destructive/state-mutating actions once the switcher overlay is visible.
+        // Resolve the fresh overlay by window identity before acting, even if
+        // the key came in during the quick-tap delay.
+        applyEffects(stateMachine.prepareQuickAction(action))
         guard stateMachine.isVisible,
               let selected = stateMachine.selectedIndex,
               selected >= 0 && selected < sessionWindows.count else {
@@ -681,13 +705,11 @@ public final class SnapSwitchController {
         let target = sessionWindows[selected]
         let session = sessionNumber
 
-        if target.isApplicationOnly {
+        if target.isApplicationOnly && action != .toggleHideApp {
             switch action {
             case .togglePin: togglePin(target)
             case .quitApp: _ = DockApplication.resolve(target)?.terminate()
-            case .toggleHideApp:
-                guard let app = DockApplication.resolve(target) else { return }
-                if app.isHidden { app.unhide() } else { app.hide() }
+            case .closeWindow: NSSound.beep() // A Dock-only icon has no window to close.
             default: return
             }
             return
@@ -696,14 +718,30 @@ public final class SnapSwitchController {
         case .togglePin:
             togglePin(target)
         case .closeWindow:
+            let launch = NSRunningApplication(processIdentifier: target.pid)?.launchDate
+            let spaces = SkyLightBridge.spaceIDs(forWindowID: target.id)
             Task { @MainActor [weak self] in
                 let closed = await WindowActivator.closeWindow(target)
-                guard let self, closed, self.sessionNumber == session, self.stateMachine.isVisible else { return }
+                guard let self, self.started, !self.suspended else { return }
+                guard closed else { NSSound.beep(); return }
+                // An icon is eligible only once all real windows disappear.
+                // Exclude windows pinned across multiple desktops.
+                if let launch, spaces.count == 1 {
+                    self.closedDesktops[target.pid] = (launch, spaces[0])
+                }
+                guard self.sessionNumber == session else { return }
+                if !self.stateMachine.isVisible {
+                    self.handleWorkspaceEvent(activatedPID: nil)
+                    return
+                }
                 // Re-evaluate ownership after the last window closes. AX can
                 // acknowledge a close before the window disappears or prompts to save.
                 for delay in [0, 60, 160] {
                     if delay > 0 { try? await Task.sleep(for: .milliseconds(delay)) }
-                    guard self.sessionNumber == session, self.stateMachine.isVisible else { return }
+                    guard self.sessionNumber == session, self.stateMachine.isVisible else {
+                        if self.sessionNumber == session { self.handleWorkspaceEvent(activatedPID: nil) }
+                        return
+                    }
                     self.refreshSnapshotSync(fetchAXInBackground: false)
                     if !self.orderedCache.contains(where: { $0.id == target.id && $0.pid == target.pid }) {
                         break
@@ -718,19 +756,20 @@ public final class SnapSwitchController {
             applyUpdatedSessionWindows(scopedWindows())
 
         case .toggleHideApp:
-            let displays = sessionDisplays
             Task { @MainActor [weak self] in
-                guard let isHiddenNow = await WindowActivator.toggleHideApp(target, displays: displays) else {
+                guard let isHiddenNow = await WindowActivator.toggleHideApp(target) else {
                     NSSound.beep()
                     return
                 }
-                guard let self, self.sessionNumber == session, self.stateMachine.isVisible else { return }
+                guard let self, self.sessionNumber == session, self.started, !self.suspended else { return }
                 self.orderedCache = self.orderedCache.compactMap { item in
                     guard item.pid == target.pid else { return item }
                     if isHiddenNow && !self.config.includeHiddenApps { return nil }
                     return item.withState(isHidden: isHiddenNow)
                 }
-                self.applyUpdatedSessionWindows(self.scopedWindows())
+                if self.stateMachine.isVisible {
+                    self.applyUpdatedSessionWindows(self.scopedWindows())
+                }
             }
 
         case .toggleMinimizeWindow:
@@ -971,18 +1010,6 @@ public final class SnapSwitchController {
 
         // Drop the session's shared array storage before mutating the MRU list.
         browseWindows = []
-        if target.isApplicationOnly {
-            activationTask?.cancel()
-            activationTask = nil
-            releaseInstant = nil
-            lastCommitTime = nil
-            DockApplication.reopen(target)
-            handleWorkspaceEvent(activatedPID: nil)
-            return
-        }
-        mruTracker.promote(target, in: &orderedCache)
-        lastCommitTime = ContinuousClock.now
-
         activationTask?.cancel()
         focusRefreshTask?.cancel()
         axRefreshTask?.cancel()
@@ -990,8 +1017,23 @@ public final class SnapSwitchController {
         thumbnailWarmTask?.cancel()
         let released = releaseInstant
         releaseInstant = nil
+        if target.isApplicationOnly {
+            lastCommitTime = nil
+        } else {
+            mruTracker.promote(target, in: &orderedCache)
+            lastCommitTime = ContinuousClock.now
+        }
         activationTask = Task { @MainActor [weak self] in
             guard let self, !Task.isCancelled else { return }
+            if target.isApplicationOnly {
+                let last = closedDesktops.removeValue(forKey: target.pid)
+                let preferred = last?.launch == target.applicationLaunchDate ? last?.space : nil
+                await DockApplication.reopen(target, config: config, preferredDesktop: preferred)
+                guard !Task.isCancelled else { return }
+                activationTask = nil
+                handleWorkspaceEvent(activatedPID: nil)
+                return
+            }
             let report = await WindowActivator.activate(window: target, displays: displays, config: config)
             guard !Task.isCancelled else { return }
             if report.outcome.confirmed, let released {
@@ -1125,7 +1167,7 @@ public final class SnapSwitchController {
                   !Task.isCancelled, activationTask == nil, focusObservation?.pid == pid,
                   NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
             if let item = orderedCache.first(where: { $0.id == id && $0.pid == pid }) {
-                mruTracker.promote(item, in: &orderedCache)
+                mruTracker.resolveFocus(item, in: &orderedCache)
             } else {
                 handleWorkspaceEvent(activatedPID: pid)
             }
@@ -1143,8 +1185,8 @@ public final class SnapSwitchController {
         let delay = WorkspaceRefreshPolicy.delay(
             sinceCommit: lastCommitTime.map { ContinuousClock.now - $0 }, externalActivation: external
         )
-        if let activatedPID, let item = orderedCache.first(where: { $0.pid == activatedPID }) {
-            mruTracker.promote(item, in: &orderedCache)
+        if let activatedPID {
+            mruTracker.activateApplication(pid: activatedPID, in: &orderedCache)
         }
         workspaceRefreshTask?.cancel()
         axRefreshTask?.cancel()
@@ -1169,11 +1211,11 @@ public final class SnapSwitchController {
             orderedCache.contains(where: { $0.pid == pid }) ? nil : pid
         }
         mruTracker.sync(availableWindows: snapshot.windows, frontmostPID: frontPID)
-        if let newFront, activationTask == nil {
-            mruTracker.recordFocusedApplication(pid: newFront, among: snapshot.windows)
-        }
         self.cachedSnapshot = snapshot
         self.orderedCache = mruTracker.orderedWindows(from: snapshot.windows)
+        if let newFront, activationTask == nil {
+            mruTracker.activateApplication(pid: newFront, in: &orderedCache)
+        }
         updatePassThrough()
 
         if config.displayMode == .thumbnails && !screenRecordingNeedsRelaunch && CGPreflightScreenCaptureAccess() {
@@ -1237,7 +1279,7 @@ public final class SnapSwitchController {
                 guard !Task.isCancelled, activationTask == nil,
                       NSWorkspace.shared.frontmostApplication?.processIdentifier == frontPID else { return }
                 if let item = orderedCache.first(where: { $0.id == focusedWID && $0.pid == frontPID }) {
-                    mruTracker.promote(item, in: &orderedCache)
+                    mruTracker.resolveFocus(item, in: &orderedCache)
                 }
             }
             let refreshed = await axMetadataStore.refresh(pids: pids)
@@ -1253,8 +1295,10 @@ public final class SnapSwitchController {
                !Task.isCancelled, activationTask == nil,
                NSWorkspace.shared.frontmostApplication?.processIdentifier == frontPID,
                let item = orderedCache.first(where: { $0.pid == frontPID && $0.id == current }) {
-                mruTracker.promote(item, in: &orderedCache)
+                mruTracker.resolveFocus(item, in: &orderedCache)
             }
+            guard !Task.isCancelled, activationTask == nil else { return }
+            mruTracker.finishApplicationActivation()
             // When documents arrive in a burst, the outgoing app's final focus
             // notification can precede its window appearing in the cache.
             guard lastCommitTime == nil, let frontPID, orderedCache.count > 2,

@@ -216,7 +216,7 @@ if ("IntersectionObserver" in window) {
   const previews = [
     '<div class="editor"><b>import</b> SwiftUI<br><br><b>struct</b> <i>ContentView</i>: View {<br>　<b>var</b> body: some View {<br>　　Text(<em>"SnapSwitch"</em>)<br>　　　.font(.largeTitle)<br>　　　.bold()<br>　}<br>}</div>',
     '<div class="photo"></div>',
-    '<div class="notes"><b>Design</b>☐ Refine switcher<br>☑ Polish animations<br>☑ Update icons<br>☑ Ship v1.1.2</div>',
+    '<div class="notes"><b>Design</b>☐ Refine switcher<br>☑ Polish animations<br>☑ Update icons<br>☑ Ship v1.1.3</div>',
     '<div class="files"><div>Applications</div><div>Desktop</div><div>Documents</div><div>Downloads</div></div>',
     '<div class="terminal">$ swift build -c release<br>Building for production…<br>Build complete!<br>› _</div>',
     '<div class="music">♫</div>'
@@ -465,13 +465,9 @@ if ("IntersectionObserver" in window) {
         Math.max(0, Math.min(selected, windows.length - 1));
       render(search.hidden ? `Closed ${current.app}. Click its icon to reopen.` : `Closed ${current.app}.`);
     } else if (type === "hide") {
-      if (current.fullScreen && !current.hidden) {
-        render(`Exit fullscreen before hiding (${current.app})`);
-      } else {
-        current.hidden = !current.hidden;
-        if (current.hidden) current.minimized = false;
-        render(`${current.hidden ? "Hidden" : "Unhidden"}: ${current.app}`);
-      }
+      current.hidden = !current.hidden;
+      if (current.hidden) current.minimized = false;
+      render(`${current.hidden ? "Hidden" : "Unhidden"}: ${current.app}`);
     } else if (type === "min") {
       if (current.fullScreen && !current.minimized) {
         render(`Exit fullscreen before minimizing (${current.app})`);
@@ -527,10 +523,10 @@ if ("IntersectionObserver" in window) {
       act("peek");
     } else if (k === "w" || k === "W") {
       event.preventDefault();
-      act("close");
+      if (!event.repeat) act("close");
     } else if (k === "h" || k === "H") {
       event.preventDefault();
-      act("hide");
+      if (!event.repeat) act("hide");
     } else if (k === "m" || k === "M") {
       event.preventDefault();
       act("min");

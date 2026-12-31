@@ -4,6 +4,56 @@ import Testing
 
 @Suite("HotkeyEventRouter")
 struct HotkeyEventRouterTests {
+    @Test("Holding Command-Tab selects once until Tab is pressed again")
+    func heldTabDoesNotCycle() throws {
+        var router = HotkeyEventRouter(bindings: [.commandTab])
+        var machine = HotkeyStateMachine(apparitionDelayMs: 120)
+        let first = router.handleKeyDown(keyCode: 48, flags: .maskCommand)
+        try #require(first.action == .next)
+        _ = machine.handle(.nextPressed(windowCount: 6))
+        for tick in 0..<100 {
+            if tick == 5 { _ = machine.handle(.apparitionTimerFired) }
+            let held = router.handleKeyDown(keyCode: 48, flags: .maskCommand, isAutorepeat: true)
+            try #require(held.consume && held.action == nil)
+        }
+        #expect(machine.phase == .visible(selectedIndex: 1, windowCount: 6))
+        #expect(router.handleKeyUp(keyCode: 48) == true)
+        let next = router.handleKeyDown(keyCode: 48, flags: .maskCommand)
+        try #require(next.action == .next)
+        #expect(machine.handle(.nextPressed(windowCount: 6)) == [.updateSelection(selectedIndex: 2)])
+        #expect(router.handleFlagsChanged(flags: []) == .modifierReleased)
+        #expect(machine.handle(.modifierReleased) == [.hideAndCommit(selectedIndex: 2)])
+        // Releasing Command first must not send repeated Tabs into the target app.
+        let tail = router.handleKeyDown(keyCode: 48, flags: [], isAutorepeat: true)
+        #expect(tail.consume && tail.action == nil)
+        #expect(router.handleKeyUp(keyCode: 48) == true)
+        let ordinary = router.handleKeyDown(keyCode: 48, flags: [], isAutorepeat: true)
+        #expect(!ordinary.consume)
+    }
+
+    @Test("Auto-repeat cannot reverse a profile or reopen a cancelled switcher")
+    func heldProfileAfterCancel() {
+        let binding = HotkeyBinding(keyCode: 14, modifierFlagsRawValue: CGEventFlags.maskControl.rawValue,
+                                    displayLabel: "⌃E")
+        var router = HotkeyEventRouter(bindings: [binding])
+        router.options.standardReverse = true
+        router.options.profiles = [SwitchProfile(binding, .app)]
+        let flags: CGEventFlags = [.maskControl, .maskShift]
+        let start = router.handleKeyDown(keyCode: 14, flags: flags)
+        #expect(start.action == .startProfile(.app, reverse: true))
+        let held = router.handleKeyDown(keyCode: 14, flags: flags, isAutorepeat: true)
+        #expect(held.consume && held.action == nil)
+        let cancel = router.handleKeyDown(keyCode: 53, flags: flags)
+        #expect(cancel.action == .cancel)
+        let repeatAfterCancel = router.handleKeyDown(keyCode: 14, flags: flags, isAutorepeat: true)
+        #expect(repeatAfterCancel.consume && repeatAfterCancel.action == nil)
+        #expect(!router.isSessionActive)
+        router.interrupt()
+        let orphan = router.handleKeyDown(keyCode: 14, flags: flags, isAutorepeat: true)
+        #expect(orphan.consume && orphan.action == nil)
+        #expect(!router.isSessionActive)
+    }
+
     @Test("Overrides Cmd+Tab while keeping normal Cmd shortcuts untouched")
     func overridesCommandTabAndLeavesOtherCommandShortcuts() {
         var router = HotkeyEventRouter(bindings: [.optionTab, .commandTab])

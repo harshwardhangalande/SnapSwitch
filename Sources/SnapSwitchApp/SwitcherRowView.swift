@@ -1,6 +1,12 @@
 import AppKit
 import SnapSwitchCore
 
+// AppKit sends mouseEntered when Peek uncovers a stationary pointer.
+// Only pointer travel should override a keyboard selection.
+private extension NSEvent {
+    var movedPointer: Bool { deltaX != 0 || deltaY != 0 }
+}
+
 @MainActor
 final class SwitcherRowView: NSView {
     let rowIndex: Int
@@ -62,7 +68,7 @@ final class SwitcherRowView: NSView {
         }
         let area = NSTrackingArea(
             rect: bounds,
-            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            options: [.mouseMoved, .activeAlways, .inVisibleRect],
             owner: self,
             userInfo: nil
         )
@@ -70,7 +76,8 @@ final class SwitcherRowView: NSView {
         trackingAreaRef = area
     }
 
-    override func mouseEntered(with event: NSEvent) {
+    override func mouseMoved(with event: NSEvent) {
+        guard !isSelected, event.movedPointer else { return }
         onHover?(rowIndex)
     }
 
@@ -292,7 +299,7 @@ final class SwitcherThumbnailCardView: NSView {
         }
         let area = NSTrackingArea(
             rect: bounds,
-            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            options: [.mouseMoved, .activeAlways, .inVisibleRect],
             owner: self,
             userInfo: nil
         )
@@ -300,7 +307,8 @@ final class SwitcherThumbnailCardView: NSView {
         trackingAreaRef = area
     }
 
-    override func mouseEntered(with event: NSEvent) {
+    override func mouseMoved(with event: NSEvent) {
+        guard !isSelected, event.movedPointer else { return }
         onHover?(rowIndex)
     }
 

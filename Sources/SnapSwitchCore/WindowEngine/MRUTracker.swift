@@ -2,15 +2,45 @@ import Foundation
 
 public struct MRUTracker: Sendable {
     private(set) public var orderedIDs: [WindowID] = []
+    private var provisional: (pid: pid_t, id: WindowID, index: Int)?
 
     public init(initialIDs: [WindowID] = []) {
         self.orderedIDs = Self.deduplicated(initialIDs)
     }
 
     public mutating func recordFocus(windowID: WindowID) {
+        provisional = nil
         guard orderedIDs.first != windowID else { return }
         if let index = orderedIDs.firstIndex(of: windowID) { orderedIDs.remove(at: index) }
         orderedIDs.insert(windowID, at: 0)
+    }
+
+    // Workspace reports only a PID. Until AX identifies the document, put the
+    // app's most recent window first so an immediate quick tap can switch back.
+    mutating func activateApplication(pid: pid_t, in windows: inout [WindowItem]) {
+        guard windows.first?.pid != pid, let index = windows.firstIndex(where: { $0.pid == pid }) else { return }
+        let guess = windows[index]
+        promote(guess, in: &windows)
+        provisional = (pid, guess.id, index)
+    }
+
+    // If the user clicked another document, the guess was never focused.
+    // Restore its position before recording the actual window, or it would
+    // incorrectly replace the outgoing window as the next quick-tap target.
+    mutating func resolveFocus(_ target: WindowItem, in windows: inout [WindowItem]) {
+        if let guess = provisional, guess.pid == target.pid, guess.id != target.id,
+           windows.first?.id == guess.id, windows.first?.pid == guess.pid,
+           orderedIDs.first == guess.id, windows.count == orderedIDs.count,
+           windows.contains(where: { $0.id == target.id && $0.pid == target.pid }) {
+            let index = min(guess.index, windows.count - 1)
+            windows.insert(windows.removeFirst(), at: index)
+            orderedIDs.insert(orderedIDs.removeFirst(), at: index)
+        }
+        promote(target, in: &windows)
+    }
+
+    mutating func finishApplicationActivation() {
+        provisional = nil
     }
 
     /// Promote in place. A quick switch changes one position, not the set of windows.

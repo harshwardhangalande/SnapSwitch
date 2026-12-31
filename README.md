@@ -2,14 +2,22 @@
 
 Source-available, clean-room **Swift 6 + AppKit** window switcher for macOS built for instant Windows-style switching — without macOS's slow Space-switching slide animation.
 
-**v1.1.2 · Build 12 · Apple Silicon · macOS 15 or later**
+**v1.1.3 · Build 15 · Apple Silicon · macOS 15 or later**
 
-[Download DMG](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.2/SnapSwitch-1.1.2-arm64.dmg) · [Download ZIP](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.2/SnapSwitch-1.1.2-arm64.zip) · [SHA-256 checksums](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.2/SHA256SUMS.txt) · [Release notes](https://github.com/harshwardhangalande/SnapSwitch/releases/tag/v1.1.2)
+[Download DMG](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.3/SnapSwitch-1.1.3-arm64.dmg) · [Download ZIP](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.3/SnapSwitch-1.1.3-arm64.zip) · [SHA-256 checksums](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.3/SHA256SUMS.txt) · [Release notes](https://github.com/harshwardhangalande/SnapSwitch/releases/tag/v1.1.3)
 
 - [Visit the SnapSwitch website and try the interactive demo](https://harshwardhangalande.github.io/SnapSwitch/)
 - **License:** All Rights Reserved — Source-Available ([LICENSE](LICENSE)). Personal local builds only; redistribution is not permitted. Zero GPL-3.0 code; permissive attributions live in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-## What’s new in v1.1.2
+## What’s new in v1.1.3
+
+- **Close and hide reliably.** W closes the selected window and H toggles the app’s visibility, even during the switcher delay. Release Command to dismiss, or press Tab again to keep browsing. Apps can still request confirmation before closing or refuse a hide.
+- **Pins come first.** Press P to pin or unpin a window. Pinned windows stay in shortcut order, followed by unpinned windows and then apps without windows.
+- **Return to your previous window.** A quick ⌘Tab follows window history across pinned and grouped windows. Hold Command and press Tab again to browse in display order.
+- **Predictable keyboard selection.** Holding Tab selects once. Releasing Space after Peek keeps the selected window even when the pointer is parked over a different preview.
+- **Reopen after closing with W.** In instant switching mode, SnapSwitch tries to return to the window’s desktop before reopening the app. If that desktop is unavailable, macOS can still handle the reopen.
+
+## Previous release · v1.1.2
 
 - **Finder stays in reach.** Close the last Finder window and look for its icon after the window previews. If Finder isn’t running, selecting its icon opens your home folder.
 - **Larger app icons.** Apps without windows now use up to 112 points in the grid and 44 points in the list. Window card dimensions and shortcuts stay the same.
@@ -110,8 +118,8 @@ See the [measured comparison](Benchmarks/BUILD-10.md) for fullscreen transitions
 
 ## Quick Start
 
-### Download v1.1.2 for Apple Silicon
-[Download the DMG](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.2/SnapSwitch-1.1.2-arm64.dmg) · [Download the ZIP](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.2/SnapSwitch-1.1.2-arm64.zip) · [SHA-256 checksums](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.2/SHA256SUMS.txt) · [Release notes](https://github.com/harshwardhangalande/SnapSwitch/releases/tag/v1.1.2)
+### Download v1.1.3 for Apple Silicon
+[Download the DMG](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.3/SnapSwitch-1.1.3-arm64.dmg) · [Download the ZIP](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.3/SnapSwitch-1.1.3-arm64.zip) · [SHA-256 checksums](https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.3/SHA256SUMS.txt) · [Release notes](https://github.com/harshwardhangalande/SnapSwitch/releases/tag/v1.1.3)
 
 1. Quit any running copy of SnapSwitch from the menu bar.
 2. Open the DMG and drag SnapSwitch to Applications, or unzip the archive and move the app there.
@@ -134,7 +142,7 @@ Ad-hoc signed (`-`) rebuilds change the binary hash (`cdhash`), causing macOS to
 pkill -x SnapSwitch; open dist/Release.noindex/SnapSwitch.app
 ```
 
-Debug builds use `dist/Development.noindex/SnapSwitch.app` and identify themselves as `1.1.2-dev` in diagnostics. To launch a debug build, use the dev loop script.
+Debug builds use `dist/Development.noindex/SnapSwitch.app` and identify themselves as `1.1.3-dev` in diagnostics. To launch a debug build, use the dev loop script.
 ```zsh
 ./scripts/run-dev.sh
 ```

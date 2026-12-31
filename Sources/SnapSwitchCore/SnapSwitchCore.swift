@@ -2,7 +2,7 @@ import Foundation
 import CSnapSwitchPrivate
 
 public enum SnapSwitchCoreInfo {
-    public static let version = "1.1.2"
+    public static let version = "1.1.3"
     #if DEBUG
     public static let buildLabel = version + "-dev"
     #else

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#001e26">
   <title>SnapSwitch — Fast window switching for macOS</title>
-  <meta name="description" content="Jump between windows and Spaces with Command-Tab. Try SnapSwitch in your browser, compare fullscreen switching times and download v1.1.2 for Apple Silicon.">
+  <meta name="description" content="Jump between windows and Spaces with Command-Tab. Try SnapSwitch in your browser, compare fullscreen switching times and download v1.1.3 for Apple Silicon.">
   <link rel="icon" href="mark.svg">
   <link rel="preload" href="fonts/anton.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="site.css?v=arc-1">
@@ -16,7 +16,7 @@
       setTimeout(() => document.documentElement.classList.remove("arc-loading"), 1200);
     }
   </script>
-  <script defer src="site.js?v=pins-1"></script>
+  <script defer src="site.js?v=1.1.3-15"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -46,11 +46,11 @@
       <details class="downloads">
         <summary class="btn">Download <svg class="icon" viewBox="0 0 20 20"><path d="m4 7 6 6 6-6"/></svg></summary>
         <div>
-          <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.2/SnapSwitch-1.1.2-arm64.dmg">Download DMG</a>
-          <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.2/SnapSwitch-1.1.2-arm64.zip">Download ZIP</a>
+          <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.3/SnapSwitch-1.1.3-arm64.dmg">Download DMG</a>
+          <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.3/SnapSwitch-1.1.3-arm64.zip">Download ZIP</a>
           <a href="#build">Installation guide</a>
-          <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.2/SHA256SUMS.txt">SHA-256 checksums</a>
-          <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/tag/v1.1.2">Release notes ↗</a>
+          <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.3/SHA256SUMS.txt">SHA-256 checksums</a>
+          <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/tag/v1.1.3">Release notes ↗</a>
         </div>
       </details>
       <button class="menu" aria-expanded="false" aria-controls="nav" aria-label="Menu"><svg class="icon" viewBox="0 0 24 24"><path d="M2 7h20M2 17h20"/></svg></button>
@@ -60,11 +60,11 @@
     <section class="hero">
       <div class="intro">
         <svg id="window-arc" viewBox="0 0 1600 800" preserveAspectRatio="none" aria-hidden="true"></svg>
-        <a class="version" href="https://github.com/harshwardhangalande/SnapSwitch/releases/tag/v1.1.2">v1.1.2 <span>•</span> For macOS</a>
+        <a class="version" href="https://github.com/harshwardhangalande/SnapSwitch/releases/tag/v1.1.3">v1.1.3 <span>•</span> For macOS</a>
         <h1><span>Switch windows.</span> <em>Skip the slide.</em></h1>
         <p>Jump between Mac windows and Spaces with <b>⌘ Tab.</b></p>
         <div class="actions">
-          <a class="btn" href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.2/SnapSwitch-1.1.2-arm64.dmg"><svg class="icon"><use href="#download"/></svg>Download for Mac</a>
+          <a class="btn" href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.3/SnapSwitch-1.1.3-arm64.dmg"><svg class="icon"><use href="#download"/></svg>Download for Mac</a>
           <a class="try" href="#switcherDemo">Try the demo <span aria-hidden="true">↘</span></a>
         </div>
       </div>
@@ -126,7 +126,7 @@
               <path d="M273 30q2-6 7-6" stroke="white" stroke-width="4" fill="none"/>
             </svg>
             <h3>Snap Pins</h3>
-            <p>Press P to give a window a number. Hold your modifier and press 1–9 to jump to it, even after your recent windows change order.</p>
+            <p>Press P to pin a window at the front. Pins stay in number order. Hold your modifier and press 1–9 to jump to a window.</p>
           </article>
           <article>
             <svg viewBox="0 0 330 192" aria-hidden="true">
@@ -190,9 +190,9 @@
       </div>
       <div class="wrap updates" id="capabilities">
         <details>
-          <summary>What’s new in v1.1.2?</summary>
-          <p>Close your last Finder window and its icon stays at the end of the switcher. If Finder isn’t running, selecting the icon opens your home folder.</p>
-          <p>Apps without windows get larger icons, up to 112 points in the grid and 44 points in the list. SnapSwitch checks again when you close a window and ignores helper panels that could hide an app’s icon. Minimized windows keep their own entries.</p>
+          <summary>What’s new in v1.1.3?</summary>
+          <p>Pinned windows appear first in number order. Tap ⌘ Tab to return to your previous window, wherever it sits in the switcher. Hold Command and press Tab again to browse.</p>
+          <p>W closes a window and H hides or shows an app, even during the switcher delay. Release Command to dismiss or press Tab again to keep browsing. Holding Tab selects once. Releasing Space after Peek keeps your selection even when the pointer rests over another window. SnapSwitch also remembers the desktop of a window closed with W to help avoid a slide when reopening its app.</p>
         </details>
         <details>
           <summary>How do I switch back to my last window?</summary>
@@ -251,14 +251,14 @@
     <section class="paper" id="build">
       <div class="wrap install">
         <div class="panel">
-          <p class="label">v1.1.2 · Build 12</p>
+          <p class="label">v1.1.3 · Build 15</p>
           <h2>The last app switcher you’ll need.</h2>
           <p>Apple Silicon · macOS 15 or later</p>
           <div class="actions">
-            <a class="btn" href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.2/SnapSwitch-1.1.2-arm64.dmg"><svg class="icon"><use href="#download"/></svg>Download DMG</a>
-            <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.2/SnapSwitch-1.1.2-arm64.zip">Download ZIP ↓</a>
+            <a class="btn" href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.3/SnapSwitch-1.1.3-arm64.dmg"><svg class="icon"><use href="#download"/></svg>Download DMG</a>
+            <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.3/SnapSwitch-1.1.3-arm64.zip">Download ZIP ↓</a>
           </div>
-          <p>This build is ad-hoc signed. Apple hasn’t notarized it. macOS may block the first launch. Verify the <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.2/SHA256SUMS.txt">SHA-256 checksum</a> before opening it.</p>
+          <p>This build is ad-hoc signed. Apple hasn’t notarized it. macOS may block the first launch. Verify the <a href="https://github.com/harshwardhangalande/SnapSwitch/releases/download/v1.1.3/SHA256SUMS.txt">SHA-256 checksum</a> before opening it.</p>
         </div>
         <div class="guide">
           <h3>Install or upgrade</h3>
@@ -286,7 +286,7 @@ open dist/Release.noindex/SnapSwitch.app</pre>
       <a class="brand" href="#main"><img src="mark.svg" width="44" height="33" alt="">SnapSwitch</a>
       <div><b>Product</b><a href="#switcherDemo">Try the demo</a><a href="#features">Features</a><a href="#build">Download</a></div>
       <div><b>Performance</b><a href="#comparison">Benchmarks</a><a href="https://github.com/harshwardhangalande/SnapSwitch/blob/v1.1.1/Benchmarks/BUILD-10.md">Test report ↗</a><a href="https://github.com/harshwardhangalande/SnapSwitch/blob/v1.1.1/Benchmarks/followup.csv">Raw data ↗</a></div>
-      <div><b>Project</b><a href="https://github.com/harshwardhangalande/SnapSwitch">GitHub ↗</a><a href="https://github.com/harshwardhangalande/SnapSwitch/releases/tag/v1.1.2">Release notes ↗</a><a href="https://github.com/harshwardhangalande/SnapSwitch/issues">Report an issue ↗</a><a href="https://github.com/harshwardhangalande/SnapSwitch/blob/v1.1.2/LICENSE">License ↗</a></div>
+      <div><b>Project</b><a href="https://github.com/harshwardhangalande/SnapSwitch">GitHub ↗</a><a href="https://github.com/harshwardhangalande/SnapSwitch/releases/tag/v1.1.3">Release notes ↗</a><a href="https://github.com/harshwardhangalande/SnapSwitch/issues">Report an issue ↗</a><a href="https://github.com/harshwardhangalande/SnapSwitch/blob/v1.1.3/LICENSE">License ↗</a></div>
     </div>
   </footer>
 </body>

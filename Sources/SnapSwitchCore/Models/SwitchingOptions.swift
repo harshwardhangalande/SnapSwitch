@@ -112,10 +112,20 @@ public struct SwitchingOptions: Codable, Equatable, Sendable {
         rules[item.bundleIdentifier ?? ""] ?? ApplicationRule()
     }
 
-    // Visual grouping must not change the previous-window shortcut.
-    func quickIndex(in visible: [WindowItem], mru: [WindowItem], reverse: Bool) -> Int? {
-        let current = mru.first?.id
-        let allowed = Set(visible.lazy.filter { $0.id != current && !self.rule(for: $0).skipQuick }.map(\.id))
+    // Resolve by focus history, independently of pin positions, grouping and filters.
+    // A skip-on-quick-tap rule only applies when releasing before the overlay opens.
+    func quickIndex(in visible: [WindowItem], mru: [WindowItem], reverse: Bool,
+                    honorSkipQuick: Bool = true) -> Int? {
+        guard mru.count > 1, !visible.isEmpty else { return nil }
+        let preferred = reverse ? mru[mru.count - 1] : mru[1]
+        if !honorSkipQuick || !rule(for: preferred).skipQuick {
+            if !reverse, visible.count > 1, visible[1].id == preferred.id { return 1 }
+            if let index = visible.firstIndex(where: { $0.id == preferred.id }) { return index }
+        }
+        let current = mru[0].id
+        let allowed = Set(visible.lazy.filter {
+            $0.id != current && (!honorSkipQuick || !self.rule(for: $0).skipQuick)
+        }.map(\.id))
         let target = reverse ? mru.last { allowed.contains($0.id) } : mru.first { allowed.contains($0.id) }
         guard let target else { return nil }
         return visible.firstIndex { $0.id == target.id }
@@ -154,6 +164,16 @@ struct PinMap {
     var slots: [Int: WindowID] = [:]
     var pins: [WindowID: Int] = [:]
     var numbers: [WindowID: Int] = [:]
+
+    // Stable sorting keeps unpinned windows in their original browsing order.
+    // Windowless Dock icons remain a separate trailing group.
+    func displayOrder(_ windows: [WindowItem]) -> [WindowItem] {
+        guard !pins.isEmpty else { return windows }
+        return windows.sorted { lhs, rhs in
+            if lhs.isApplicationOnly != rhs.isApplicationOnly { return !lhs.isApplicationOnly }
+            return (pins[lhs.id] ?? Int.max) < (pins[rhs.id] ?? Int.max)
+        }
+    }
 
     init(windows: [WindowItem], options: SwitchingOptions, live: [Int: WindowItem] = [:]) {
         for exact in [true, false] {

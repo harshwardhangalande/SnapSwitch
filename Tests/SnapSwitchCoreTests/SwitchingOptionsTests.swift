@@ -64,6 +64,65 @@ struct SwitchingOptionsTests {
         }
     }
 
+    @Test func pinsLeadBySlotWhileSelectionAndNumbersFollowWindowIDs() throws {
+        var options = SwitchingOptions()
+        options.pins[0] = WindowPin(bundleID: "Notes", name: "Notes", title: "Budget")
+        options.pins[1] = WindowPin(bundleID: "Notes", name: "Notes")
+        let map = PinMap(windows: windows, options: options)
+        let display = map.displayOrder(windows)
+        #expect(display.map(\.id) == [3, 1, 2])
+        #expect(display.map { map.numbers[$0.id] } == [0, 1, 2])
+        var machine = HotkeyStateMachine(apparitionDelayMs: 120)
+        _ = machine.handle(.nextPressed(windowCount: windows.count))
+        _ = machine.handle(.apparitionTimerFired)
+        let reordered = machine.reconcileSelection(from: windows, to: display)
+        try #require(reordered)
+        #expect(machine.selectedIndex == 2)
+        #expect(machine.handle(.nextPressed(windowCount: 3)) == [.updateSelection(selectedIndex: 0)])
+        options.pins[0] = nil
+        let unpinned = PinMap(windows: windows, options: options).displayOrder(windows)
+        let restored = machine.reconcileSelection(from: display, to: unpinned)
+        try #require(restored)
+        #expect(unpinned.map(\.id) == [1, 2, 3])
+        #expect(machine.selectedIndex == 2)
+    }
+
+    @Test func sparsePinsKeepSlotsAndDockIconsTrailRealWindows() {
+        var options = SwitchingOptions()
+        options.pins[0] = WindowPin(bundleID: "Closed", name: "Closed")
+        options.pins[2] = WindowPin(bundleID: "Mail", name: "Mail")
+        options.pins[7] = WindowPin(bundleID: "Notes", name: "Notes", title: "Budget")
+        let dock = WindowItem(id: 7, pid: 88, appName: "Music", bundleIdentifier: "Music",
+                              title: "", bounds: .zero, spaceIDs: [], applicationLaunchDate: Date())
+        let source = windows + [item(4, "Editor", "Code"), dock]
+        let map = PinMap(windows: source, options: options)
+        #expect(map.displayOrder(source).map(\.id) == [2, 3, 1, 4, 7])
+        #expect(map.slots[0] == nil)
+        #expect(map.slots[2] == 2)
+        #expect(map.slots[7] == 3)
+        #expect(map.displayOrder(source.filter { map.pins[$0.id] != nil }).map(\.id) == [2, 3])
+    }
+
+    @Test func repeatedSwitchesFollowPreviousWindowEvenWhenAllCardsArePinned() throws {
+        var options = SwitchingOptions()
+        options.pins[0] = WindowPin(bundleID: "Mail", name: "Mail")
+        options.pins[1] = WindowPin(bundleID: "Notes", name: "Notes", title: "Budget")
+        options.pins[2] = WindowPin(bundleID: "Notes", name: "Notes", title: "Café receipts")
+        var history = windows
+        var tracker = MRUTracker(initialIDs: history.map(\.id))
+        for i in 0..<20 {
+            let display = PinMap(windows: history, options: options).displayOrder(history)
+            #expect(display.map(\.id) == [2, 3, 1])
+            let idx = try #require(options.quickIndex(in: display, mru: history, reverse: false))
+            #expect(display[idx].id == (i.isMultiple(of: 2) ? 2 : 1))
+            tracker.promote(display[idx], in: &history)
+        }
+        options.rules["Mail", default: .init()].skipQuick = true
+        #expect(options.quickIndex(in: history, mru: history, reverse: false, honorSkipQuick: false) == 1)
+        #expect(options.quickIndex(in: history, mru: history, reverse: false) == 2)
+        #expect(options.quickIndex(in: [history[2]], mru: history, reverse: false) == 0)
+    }
+
     @Test func livePinSurvivesRenameButDoesNotGuessAmbiguousTitle() {
         var options = SwitchingOptions()
         options.pins[5] = WindowPin(bundleID: "Notes", name: "Notes", title: "Budget")

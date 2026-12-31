@@ -9,6 +9,107 @@ struct DockApplicationTests {
         DockApplication(pid: pid, name: name, bundleID: name, launched: Date(timeIntervalSince1970: launch), hidden: hidden)
     }
 
+    private func display(_ kinds: [SpaceKind], current: Int, id: String = "main",
+                         base: SpaceID = 10) -> DisplaySpacesDescriptor {
+        DisplaySpacesDescriptor(displayID: id, currentSpaceID: base + SpaceID(current),
+            spaces: kinds.enumerated().map { index, kind in
+                SpaceDescriptor(id: base + SpaceID(index), index: index, kind: kind, isCurrent: index == current)
+            })
+    }
+
+    @MainActor private func reopenEnvironment(_ display: DisplaySpacesDescriptor) -> WindowActivator.Environment {
+        var env = WindowActivator.Environment()
+        env.activeSpace = { display.currentSpaceID }
+        env.displays = { [display] }
+        env.cursorDisplay = { display.displayID }
+        env.memberships = { _ in Issue.record("Synthetic ID sent to WindowServer"); return [] }
+        env.jump = { _, _, _, _, _ in
+            Issue.record("Unexpected swipe")
+            throw SpaceSwitchError.eventPostFailed("unexpected")
+        }
+        return env
+    }
+
+    @MainActor @Test func reopenWaitsForNearestDesktopBeforeActivating() async {
+        for (kinds, index, direction, count, target) in [
+            ([SpaceKind.desktop, .fullScreen, .fullScreen], 2, SpaceDirection.left, 2, SpaceID(10)),
+            ([.desktop, .fullScreen, .fullScreen, .desktop], 2, .right, 1, 13)
+        ] {
+            var env = reopenEnvironment(display(kinds, current: index))
+            var events: [String] = []
+            env.jump = { requested, steps, destination, screen, backend in
+                #expect(requested == direction && steps == count && destination == target)
+                #expect(screen == "main" && backend == SwitcherConfig.default.spaceBackendMode)
+                events.append("jump")
+                await Task.yield()
+                events.append("settled")
+                return SpaceJumpResult(backendID: "test", stepsPosted: steps, settled: true,
+                    beforeSpaceID: 12, afterSpaceID: destination, elapsedMilliseconds: 1)
+            }
+            await DockApplication.reopenOnDesktop(config: .default, environment: env) { events.append("open") }
+            #expect(events == ["jump", "settled", "open"])
+        }
+    }
+
+    @MainActor @Test func reopenAvoidsUnnecessaryOrUnsafeSwipes() async {
+        var opened = 0
+        let full = display([.desktop, .fullScreen], current: 1)
+        var otherScreen = reopenEnvironment(full)
+        otherScreen.displays = { [full, display([.desktop], current: 0, id: "other", base: 20)] }
+        otherScreen.cursorDisplay = { "other" }
+        var unknown = reopenEnvironment(full)
+        unknown.activeSpace = { nil }
+        for env in [reopenEnvironment(display([.desktop, .fullScreen], current: 0)),
+                    reopenEnvironment(display([.other, .fullScreen], current: 1)), otherScreen, unknown] {
+            await DockApplication.reopenOnDesktop(config: .default, environment: env) { opened += 1 }
+        }
+        var env = reopenEnvironment(full)
+        env.displays = { Issue.record("Native mode queried Spaces"); return [] }
+        var config = SwitcherConfig.default
+        config.enableInstantSpaceJump = false
+        await DockApplication.reopenOnDesktop(config: config, environment: env) { opened += 1 }
+        config.enableInstantSpaceJump = true
+        config.spaceBackendMode = .standardFallback
+        await DockApplication.reopenOnDesktop(config: config, environment: env) { opened += 1 }
+        #expect(opened == 6)
+    }
+
+    @MainActor @Test func lastClosedDesktopMustStillBelongToTheCurrentDisplay() async {
+        let main = display([.desktop, .fullScreen, .desktop], current: 0)
+        var env = reopenEnvironment(main)
+        env.displays = { [main, display([.desktop], current: 0, id: "other", base: 20)] }
+        var events: [String] = []
+        env.jump = { direction, count, target, screen, _ in
+            #expect(direction == .right && count == 2 && target == 12 && screen == "main")
+            events.append("jump")
+            return SpaceJumpResult(backendID: "test", stepsPosted: count, settled: true,
+                                   beforeSpaceID: 10, afterSpaceID: target, elapsedMilliseconds: 1)
+        }
+        for space: SpaceID in [10, 11, 20, 99, 12] {
+            await DockApplication.reopenOnDesktop(config: .default, environment: env, preferredDesktop: space) {
+                events.append("open")
+            }
+        }
+        #expect(events == ["open", "open", "open", "open", "jump", "open"])
+    }
+
+    @MainActor @Test func failedJumpStillReopensOnceButCancellationDoesNot() async {
+        var env = reopenEnvironment(display([.desktop, .fullScreen], current: 1))
+        var opened = 0
+        env.jump = { _, _, _, _, _ in throw SpaceSwitchError.eventPostFailed("test") }
+        await DockApplication.reopenOnDesktop(config: .default, environment: env) { opened += 1 }
+        #expect(opened == 1)
+        env.jump = { _, _, _, _, _ in
+            SpaceJumpResult(backendID: "test", stepsPosted: 1, settled: false,
+                            beforeSpaceID: 11, afterSpaceID: 11, elapsedMilliseconds: 180)
+        }
+        await DockApplication.reopenOnDesktop(config: .default, environment: env) { opened += 1 }
+        #expect(opened == 2)
+        env.jump = { _, _, _, _, _ in throw CancellationError() }
+        await DockApplication.reopenOnDesktop(config: .default, environment: env) { opened += 1 }
+        #expect(opened == 2)
+    }
+
     @Test func appendOneIconPerWindowlessApp() {
         let options = SwitcherConfig.default
         let open = WindowItem(id: .max - 2, pid: 1, appName: "Mail", bundleIdentifier: "Mail",
@@ -125,7 +226,7 @@ struct DockApplicationTests {
     }
     let before = entries()
     try #require(before.count == 1 && before[0].isApplicationOnly)
-    DockApplication.reopen(before[0])
+    await DockApplication.reopen(before[0], config: .default)
     try await Task.sleep(for: .seconds(1.5))
     let after = entries()
     #expect(after.count == 1 && after.first?.isApplicationOnly == false)

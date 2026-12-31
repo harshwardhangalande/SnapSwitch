@@ -4,6 +4,43 @@ import Testing
 
 @Suite("HotkeyStateMachine")
 struct HotkeyStateMachineTests {
+    @Test("W and H work before and after the delay without activating on release",
+          arguments: [UInt16(13), UInt16(4)], [0, 120])
+    func actionBeforeRelease(key: UInt16, delay: Int) throws {
+        var router = HotkeyEventRouter(bindings: [.commandTab])
+        var sm = HotkeyStateMachine(apparitionDelayMs: delay)
+        let action: SwitcherQuickAction = key == 13 ? .closeWindow : .toggleHideApp
+        #expect(sm.prepareQuickAction(action).isEmpty)
+        #expect(router.handleKeyDown(keyCode: 48, flags: .maskCommand).action == .next)
+        _ = sm.handle(.nextPressed(windowCount: 4))
+        let down = router.handleKeyDown(keyCode: key, flags: .maskCommand)
+        try #require(down.consume && down.action == .quickAction(action))
+        let effects = sm.prepareQuickAction(action)
+        #expect(effects == (delay == 0 ? [] : [.cancelApparitionTimer, .showSwitcher(selectedIndex: 1)]))
+        #expect(sm.isVisible && sm.selectedIndex == 1)
+        #expect(sm.handle(.apparitionTimerFired).isEmpty)
+        let held = router.handleKeyDown(keyCode: key, flags: .maskCommand, isAutorepeat: true)
+        #expect(held.consume && held.action == nil)
+        let swallowed = router.handleKeyUp(keyCode: key)
+        #expect(swallowed)
+        #expect(router.handleFlagsChanged(flags: []) == .modifierReleased)
+        if key == 13 { sm.syncWindowCount(3, selected: 1) }
+        #expect(sm.handle(.modifierReleased) == [.hideAndCancel])
+        _ = sm.handle(.nextPressed(windowCount: 3))
+        #expect(sm.handle(.modifierReleased).last == .hideAndCommit(selectedIndex: 1))
+    }
+
+    @Test("Explicit navigation after H or W still switches on release")
+    func resumeAfterWindowAction() {
+        for action in [SwitcherQuickAction.toggleHideApp, .closeWindow] {
+            var sm = HotkeyStateMachine(apparitionDelayMs: 120)
+            _ = sm.handle(.nextPressed(windowCount: 4))
+            _ = sm.prepareQuickAction(action)
+            _ = sm.handle(.nextPressed(windowCount: 4))
+            #expect(sm.handle(.modifierReleased) == [.hideAndCommit(selectedIndex: 2)])
+        }
+    }
+
     @Test("Zero delay shows switcher immediately at index 1 and commits on release")
     func zeroDelayOpensImmediately() {
         var sm = HotkeyStateMachine(apparitionDelayMs: 0)

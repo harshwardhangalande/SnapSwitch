@@ -30,7 +30,10 @@ public struct HotkeyStateMachine: Sendable, Equatable {
         case visible(selectedIndex: Int, windowCount: Int)
     }
 
-    public private(set) var phase: Phase = .idle
+    public private(set) var phase: Phase = .idle {
+        didSet { if phase == .idle { dismissOnRelease = false } }
+    }
+    private var dismissOnRelease = false
     public var apparitionDelayMs: Int
     public var navigationFrames: [CGRect] = []
     public var displayMode: SwitcherDisplayMode = .thumbnails
@@ -68,6 +71,19 @@ public struct HotkeyStateMachine: Sendable, Equatable {
         return [.startApparitionTimer(delayMs: apparitionDelayMs)]
     }
 
+    // W/H act on the current selection. Releasing Command must not raise a
+    // hidden app, race a close request, or activate a replacement card.
+    mutating func prepareQuickAction(_ action: SwitcherQuickAction) -> [HotkeyEffect] {
+        guard isSessionActive else { return [] }
+        switch action {
+        case .closeWindow, .toggleHideApp: dismissOnRelease = true
+        case .togglePin: break
+        default: return []
+        }
+        guard !isVisible else { return [] }
+        return [.cancelApparitionTimer] + handle(.apparitionTimerFired)
+    }
+
     public mutating func handle(_ event: HotkeyInputEvent) -> [HotkeyEffect] {
         switch event {
         case let .nextPressed(windowCount):
@@ -77,6 +93,7 @@ public struct HotkeyStateMachine: Sendable, Equatable {
             return handleStep(step: -1, windowCount: windowCount)
 
         case let .navigate(direction):
+            dismissOnRelease = false
             switch phase {
             case .idle:
                 return []
@@ -104,6 +121,7 @@ public struct HotkeyStateMachine: Sendable, Equatable {
             guard case let .visible(_, windowCount) = phase, index >= 0 && index < windowCount else {
                 return []
             }
+            if index != selectedIndex { dismissOnRelease = false }
             phase = .visible(selectedIndex: index, windowCount: windowCount)
             return [.updateSelection(selectedIndex: index)]
 
@@ -153,6 +171,7 @@ public struct HotkeyStateMachine: Sendable, Equatable {
             }
 
         case .modifierReleased:
+            if dismissOnRelease { return handle(.cancelPressed) }
             switch phase {
             case .idle:
                 return []
@@ -204,6 +223,7 @@ public struct HotkeyStateMachine: Sendable, Equatable {
             return []
         }
 
+        dismissOnRelease = false
         switch phase {
         case .idle:
             // Index 1 is the previous window when 2+ windows exist (matching Windows Alt+Tab).

@@ -263,18 +263,23 @@ public enum WindowActivator {
             return false
         }
 
+        guard isAvailable(window) else { return false }
         return await Task.detached(priority: .userInitiated) {
-            guard let element = findAXWindowElement(window) else {
-                return false
+            // Some apps omit a document from AXWindows while changing Spaces.
+            // Retry discovery only. Never send a second press after a timeout.
+            for attempt in 0...1 {
+                if attempt > 0 { try? await Task.sleep(for: .milliseconds(60)) }
+                guard !Task.isCancelled else { return false }
+                guard let element = findAXWindowElement(window, includeMainAndFocused: true) else { continue }
+                var closeRef: CFTypeRef?
+                guard AXUIElementCopyAttributeValue(element, kAXCloseButtonAttribute as CFString, &closeRef) == .success,
+                      let closeRef, CFGetTypeID(closeRef) == AXUIElementGetTypeID() else { continue }
+                // swiftlint:disable:next force_cast
+                let closeButton = closeRef as! AXUIElement
+                AXUIElementSetMessagingTimeout(closeButton, 0.5)
+                return AXUIElementPerformAction(closeButton, kAXPressAction as CFString) == .success
             }
-            var closeRef: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(element, kAXCloseButtonAttribute as CFString, &closeRef) == .success,
-                  let closeRef, CFGetTypeID(closeRef) == AXUIElementGetTypeID() else {
-                return false
-            }
-            // swiftlint:disable:next force_cast
-            let closeButton = closeRef as! AXUIElement
-            return AXUIElementPerformAction(closeButton, kAXPressAction as CFString) == .success
+            return false
         }.value
     }
 
@@ -304,44 +309,35 @@ public enum WindowActivator {
         return false
     }
 
-    /// Toggles hidden state and returns the verified new `isHidden` value on success, or `nil` if
-    /// macOS rejected/ignored the request (for example, hiding a native full-screen app).
+    // Give macOS time to finish hiding or revealing the app. A fullscreen
+    // Space alone does not tell us whether the application accepts a hide.
     @MainActor
     public static func toggleHideApp(
         _ window: WindowItem,
-        displays: [DisplaySpacesDescriptor] = []
+        displays _: [DisplaySpacesDescriptor] = []
     ) async -> Bool? {
-        guard isAvailable(window) else { return nil }
-        if window.pid == ProcessInfo.processInfo.processIdentifier {
-            guard let app = NSApp else { return nil }
-            if app.isHidden {
-                app.unhide(nil)
-                return false
-            } else {
-                if isWindowInFullScreen(window, displays: displays) {
-                    return nil
-                }
-                app.hide(nil)
-                try? await Task.sleep(for: .milliseconds(35))
-                return app.isHidden ? true : nil
-            }
-        }
-        guard let app = NSRunningApplication(processIdentifier: window.pid) else {
-            return nil
-        }
-        if app.isHidden {
-            guard app.unhide() else { return nil }
-            try? await Task.sleep(for: .milliseconds(35))
-            return app.isHidden ? nil : false
+        let app: NSRunningApplication
+        if window.isApplicationOnly {
+            guard let running = DockApplication.resolve(window) else { return nil }
+            app = running
         } else {
-            // macOS disallows hiding an app while it is in a native full-screen Space.
-            if isWindowInFullScreen(window, displays: displays) {
-                return nil
-            }
-            guard app.hide() else { return nil }
-            try? await Task.sleep(for: .milliseconds(35))
-            return app.isHidden ? true : nil
+            guard isAvailable(window), let running = NSRunningApplication(processIdentifier: window.pid),
+                  !running.isTerminated else { return nil }
+            app = running
         }
+        let hide = !app.isHidden
+        if window.pid == ProcessInfo.processInfo.processIdentifier {
+            guard let own = NSApp else { return nil }
+            if hide { own.hide(nil) } else { own.unhide(nil) }
+        } else {
+            if hide { app.hide() } else { app.unhide() }
+        }
+        for delay in [0, 35, 70, 140] {
+            if delay > 0 { try? await Task.sleep(for: .milliseconds(delay)) }
+            guard !Task.isCancelled, !app.isTerminated else { return nil }
+            if app.isHidden == hide { return hide }
+        }
+        return nil
     }
 
     /// Toggles minimized state and returns the verified new `isMinimized` value on success, or `nil` if
@@ -434,22 +430,32 @@ public enum WindowActivator {
         }
     }
 
-    private static func findAXWindowElement(_ window: WindowItem) -> AXUIElement? {
+    private static func findAXWindowElement(_ window: WindowItem, includeMainAndFocused: Bool = false) -> AXUIElement? {
         guard !window.isApplicationOnly, AXIsProcessTrusted() else { return nil }
         let app = AXUIElementCreateApplication(window.pid)
         AXUIElementSetMessagingTimeout(app, 0.15)
-        var raw: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &raw) == .success,
-              let elements = raw as? [AXUIElement] else { return nil }
-
         // Titles can be identical. A stale target must never act on a sibling window.
-        return elements.first { element in
+        func isTarget(_ element: AXUIElement) -> Bool {
             guard !Task.isCancelled else { return false }
             var id: CGWindowID = 0
             var pid: pid_t = 0
             return ss_ax_element_window_id(element, &id) && AXUIElementGetPid(element, &pid) == .success
                 && matches(window, id: id, pid: pid)
         }
+        var raw: CFTypeRef?
+        if AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &raw) == .success,
+           let elements = raw as? [AXUIElement], let match = elements.first(where: isTarget) {
+            return match
+        }
+        guard includeMainAndFocused else { return nil }
+        for attribute in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
+            var ref: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(app, attribute as CFString, &ref) == .success,
+                  let ref, CFGetTypeID(ref) == AXUIElementGetTypeID() else { continue }
+            let element = ref as! AXUIElement
+            if isTarget(element) { return element }
+        }
+        return nil
     }
 
     private static func elapsedMs(from start: ContinuousClock.Instant) -> Double {

@@ -53,6 +53,10 @@ let package = Package(
             name: "SnapSwitchCoreTests",
             dependencies: ["SnapSwitchCore"],
             path: "Tests/SnapSwitchCoreTests"
+        ),
+        .testTarget(
+            name: "SnapSwitchAppTests",
+            dependencies: ["SnapSwitchApp", "SnapSwitchCore"]
         )
     ]
 )
