@@ -70,8 +70,8 @@ header {
   position: sticky;
   top: 0;
   z-index: 6;
-  border-bottom: 1px solid #12504e;
-  background: #001e26f5;
+  border-bottom: 1px solid #204046;
+  background: #02151df5;
   backdrop-filter: blur(15px);
 }
 .bar { height: clamp(66px,5vw,82px); justify-content: space-between; }
@@ -104,26 +104,24 @@ nav a,footer a,.downloads a { text-decoration: none; }
 
 .hero {
   text-align: center;
-  background: radial-gradient(ellipse at 0% 35%,#005045,transparent 25%),radial-gradient(ellipse at 100% 42%,#004756,transparent 25%),radial-gradient(ellipse at 50% 55%,#003033,transparent 52%),#00141c;
+  background: radial-gradient(ellipse at 50% 55%,#073137,transparent 55%),#02141c;
   overflow: hidden;
   padding-bottom: clamp(44px,5vw,80px);
 }
 .intro {
   position: relative;
   isolation: isolate;
-  padding: clamp(32px,2.8vw,52px) 0 clamp(38px,3.25vw,62px);
+  padding: clamp(44px,4vw,74px) 0 clamp(52px,4.75vw,86px);
 }
-#tunnel {
+#window-trails {
   position: absolute;
-  top: 0;
-  left: 0;
+  inset: 0;
   z-index: -1;
   width: 100%;
-  height: 168%;
-  filter: drop-shadow(0 0 22px #0cd7c451);
-  mask-image: linear-gradient(black 76%,transparent);
+  height: 151%;
+  pointer-events: none;
+  mask-image: linear-gradient(#0001,black 25%,black 65%,transparent 98%);
 }
-
 .version,.label,#counter {
   font: 600 clamp(13px,1.05vw,16px)/1.3 ui-monospace,Menlo,monospace;
   letter-spacing: .085em;
@@ -131,24 +129,36 @@ nav a,footer a,.downloads a { text-decoration: none; }
   color: var(--green);
 }
 .version {
-  display: inline-block;
-  border: 1px solid #129c72;
-  padding: .37em 1.12em;
-  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  color: #b8d3d0;
+  letter-spacing: .12em;
   text-decoration: none;
+  font-size: clamp(12px,.95vw,15px);
 }
-.version:hover { background: #0a3932; }
-.version span { margin: 0 .32em; }
+.version span { color: var(--green); text-shadow: 0 0 12px #00fc9f; }
 h1 {
-  font-size: clamp(40px,8.1vw,150px);
-  line-height: 1.01;
-  margin: .22em auto .13em;
-  letter-spacing: .002em;
+  font-size: clamp(40px,8.1vw,148px);
+  line-height: 1.04;
+  margin: .25em auto .21em;
+  letter-spacing: -.012em;
 }
 h1 span,h1 em { display: block; }
-h1 em { font-style: normal; color: var(--green); }
-.intro p { font-size: clamp(18px,1.85vw,30px); letter-spacing: -.024em; line-height: 1.4; }
-.intro b { white-space: nowrap; font-weight: 500; }
+h1 em {
+  font-style: normal;
+  color: var(--green);
+  background: linear-gradient(100deg,#beff9b 23%,#39fa86 52%,#39e5cb 78%);
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  transform: skewX(-7deg);
+}
+.intro p { color: #cededc; font-size: clamp(18px,1.66vw,27px); letter-spacing: -.018em; line-height: 1.45; }
+.intro b { white-space: nowrap; font-weight: 600; color: var(--cream); }
+.intro .actions { gap: clamp(22px,2.5vw,44px); }
+.intro .btn { box-shadow: inset 0 1px #bdffd580,0 5px 32px #00e57e1a; }
+.try { text-decoration: none; }
+.try span { display: inline-block; margin-left: .2em; color: var(--green); }
 .actions {
   justify-content: center;
   gap: 3.75vw;
@@ -169,7 +179,7 @@ h1 em { font-style: normal; color: var(--green); }
   border-radius: clamp(20px,2vw,34px);
   background: linear-gradient(117deg,#8898bf42,transparent 30%,#004d5326),#0a191fc4;
   backdrop-filter: blur(28px);
-  border: 1px solid #d8f8f5a3;
+  border: 1px solid #d8f8f563;
   box-shadow: inset 0 1px 16px #ccfbff2e,0 18px 40px #0006;
 }
 #demoGrid,#demoDock {
@@ -528,10 +538,7 @@ footer div>a:not(.brand) { font-size: 15px; color: #c4d5d7; }
 footer div>a:hover:not(.brand) { color: var(--green); }
 
 @keyframes rise {
-  from { opacity: 0; transform: translateY(var(--rise,16px)); }
-}
-@keyframes enter-side {
-  from { opacity: 0; transform: translateX(var(--side,50px)); }
+  from { opacity: 0; translate: 0 var(--rise,20px); }
 }
 @keyframes light-up {
   from { opacity: 0; }
@@ -546,30 +553,36 @@ footer div>a:hover:not(.brand) { color: var(--green); }
 
 @media screen and (prefers-reduced-motion:no-preference) {
   html,.slides { scroll-behavior: smooth; }
-  .intro .version,h1 span,h1 em,.intro p,.intro .actions {
-    animation: rise .7s cubic-bezier(.25,.46,.45,.94) backwards;
+  /* The outlines are present at first paint. Colour travels up both
+     sides before the headline, supporting text and demo settle in. */
+  .band { animation: light-up .72s ease-in-out calc(.1s + var(--i) * 75ms) backwards; }
+  .intro .version,h1 span,h1 em,.intro p,.intro .actions,.demo,.arrived {
+    animation: rise .74s cubic-bezier(.22,.61,.36,1) var(--delay,0s) backwards;
   }
-  h1 span { animation-delay: 70ms; }
-  h1 em { animation-delay: 150ms; }
-  .intro p { animation-delay: 230ms; }
-  .intro .actions { animation-delay: 300ms; }
-  #tunnel g { animation: light-up .6s ease-out backwards; }
-  .demo,.arrived {
-    --rise: 50px;
-    animation: rise .5s ease-out backwards;
+  h1 span { --delay: .52s; }
+  h1 em { --delay: .6s; }
+  .intro p { --delay: .72s; }
+  .intro .actions { --delay: .8s; }
+  .intro .version { --delay: .86s; --rise: 8px; }
+  .demo { --delay: .9s; --rise: 32px; }
+  /* Keep the original timeline when focus moves away. */
+  .intro:focus-within > *, .intro:focus-within h1 > *, .demo:focus-within,
+  .demo:target, .arrived:focus-within { animation-delay: -2s; }
+
+  .pending:not(:focus-within) { opacity: 0; }
+  .arrived { --rise: 30px; animation-duration: .66s; }
+  .slides article.arrived:nth-child(even),.updates details + details.arrived,
+  .split .arrived + .arrived,.outcomes .arrived + .arrived,.install .arrived + .arrived {
+    --delay: 90ms;
   }
-  .demo { animation-delay: .34s; animation-duration: .7s; }
-  .slides article.arrived:nth-child(even),.updates details.arrived:nth-child(2),.outcomes .arrived + .arrived {
-    animation-delay: 90ms;
-  }
-  .updates details.arrived:nth-child(3) { animation-delay: 180ms; }
   .graph.arrived .track div {
     transform-origin: left;
-    animation: grow-bar .65s .22s ease-out backwards;
+    animation: grow-bar .85s .23s cubic-bezier(.2,.7,.2,1) backwards;
   }
   .graph.arrived .time-row:nth-child(2) .track div { animation-delay: .31s; }
-  .graph.arrived .time-row:nth-child(3) .track div { animation-delay: .4s; }
-  .track div { transition: width .3s; }
+  .graph.arrived .time-row:nth-child(3) .track div { animation-delay: .39s; }
+  .try span { transition: translate .32s ease-out; }
+  .try:hover span { translate: 3px 3px; }
   #rotation circle { animation: countdown 8s linear infinite paused; }
   .btn,.arrows button,.slides svg {
     transition: translate .25s ease-out, background-color .25s, color .25s;
@@ -583,14 +596,6 @@ footer div>a:hover:not(.brand) { color: var(--green); }
   section details[open] summary::after { content: "+"; transform: rotate(45deg); }
 }
 
-@media screen and (min-width:851px) and (prefers-reduced-motion:no-preference) {
-  #features,#comparison,#build { overflow-x: clip; }
-  .feature-layout > .arrived:first-child,.split > .arrived,.install > .arrived {
-    animation: enter-side 1.2s cubic-bezier(.39,.575,.565,1) backwards;
-  }
-  .feature-layout > :first-child,.split > :first-child,.install > :first-child { --side: -50px; }
-}
-
 @media (hover:hover) and (prefers-reduced-motion:no-preference) {
   #demoDock button { transition: transform .2s; }
   .btn:hover,.arrows button:hover { translate: 0 -3px; }
@@ -600,6 +605,11 @@ footer div>a:hover:not(.brand) { color: var(--green); }
 @media (prefers-reduced-motion:reduce) {
   .keys kbd { transition: none; }
   #demoDock button:hover,.keys:active kbd { transform: none; }
+}
+
+@media (forced-colors: active) {
+  h1 em { -webkit-text-fill-color: currentColor; }
+  #window-trails { display: none; }
 }
 
 @media(min-width:851px) and (max-width:1080px) {
@@ -669,7 +679,7 @@ footer div>a:hover:not(.brand) { color: var(--green); }
   .intro { padding-top: 40px; padding-bottom: 30px; }
   .intro h1 { font-size: 11.6vw; margin: 26px auto 18px; line-height: 1.045; }
   .intro p { max-width: 74%; text-wrap: balance; }
-  #tunnel { height: 154%; width: 106%; left: -3%; opacity: .74; }
+  #window-trails { height: 120%; width: 113%; left: -6.5%; opacity: .65; }
   .actions { font-size: 15px; gap: 18px; flex-wrap: wrap; }
   .actions .btn { padding: 14px; }
 

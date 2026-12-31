@@ -1,54 +1,38 @@
-// Draw two receding walls of window outlines. Curvature increases toward the edges.
-function drawTunnel() {
-  const colors = [
-    ["#0aff78", "#08e8ab", "#11b0aa", "#09b9b9"],
-    ["#baff32", "#08ffd2", "#039bb6", "#28cec7"],
-    ["#8447ff", "#389cd3", "#05cdb5", "#1be387"],
-    ["#7756f2", "#07ed86", "#2def84", "#15b6b9"],
-    ["#00f577", "#058ba9", "#05a275", "#1cb6ab"],
-    ["#0ce5ed", "#04cabb", "#0cbdb2", "#03b1a4"],
-    ["#9a50ff", "#795fee", "#00d7b9", "#00d69c"],
-    ["#00ee99", "#0adbcd", "#815ee9", "#14b8ab"],
-    ["#00cebf", "#9a4eef", "#3dffb0", "#03cbbd"],
-    ["#00d6d6", "#07adcf", "#976bff", "#099782"]
-  ];
-  let defs = "";
-  const boundaries = [-85, 142, 256, 335, 393, 439, 477, 509];
-  const columns = Array(boundaries.length - 1).fill("");
-  colors.forEach((row, i) => {
-    const base = i % 5;
-    const right = i >= 5;
-    for (let c = 0; c < boundaries.length - 1; c++) {
-      const color = row[Math.min(c, 3)];
-      const id = "tile" + i + "-" + c;
-      const corner = (x, y) => {
-        const depth = 1 - x / 640;
-        const line = 628 + (y - 2.5) * 202 * depth - 120 * depth * depth;
-        const side = x + (y - 1) * 17 * depth;
-        return [right ? 1600 - side : side, line];
-      };
-      const l = boundaries[c] + 5, r = boundaries[c+1] - 5;
-      const top = base + .10, bottom = base + .92;
-      const points = [corner(l,top), corner(r,top), corner(r,bottom), corner(l,bottom)];
-      const lerp = (a,b) => a.map((v,k) => v + (b[k]-v) * .07);
-      let d = "M" + lerp(points[0],points[3]);
-      points.forEach((p,j) => {
-        const q = points[(j+1)%4];
-        d += "Q" + p + " " + lerp(p,q) + "L" + lerp(q,p);
-      });
-      const bright = (base === 1 && !c) || (right && base === 0 && !c);
-      defs += '<linearGradient id="' + id + '" x1="0" y1="0" x2=".7" y2="1">' +
-        '<stop stop-color="' + color + '" stop-opacity=".08"/><stop offset="1" stop-color="' + color + '"/></linearGradient>';
-      columns[c] += '<path d="' + d + 'Z" stroke="' + color + '" stroke-width="1.5" fill="url(#' + id +
-        ')" opacity="' + (bright ? 1 : .84) * Math.pow(.63,c) + '" fill-opacity="' + (bright ? .98 : .62) + '"/>';
-    }
-  });
-  const tiles = columns.map((paths, index) =>
-    '<g style="animation-delay:' + (columns.length - 1 - index) * 65 + 'ms">' + paths + '</g>'
-  ).join("");
-  document.getElementById("tunnel").innerHTML = "<defs>" + defs + "</defs>" + tiles;
+// Reuse one window silhouette so the outlines stay in register as colour rises.
+function drawWindows() {
+  const stage = document.querySelector("#window-trails");
+  const edge = (id, dark, mid, light) =>
+    '<linearGradient id="' + id + '" x1="0" y1="1" x2=".92" y2=".08">' +
+    '<stop stop-color="' + dark + '"/><stop offset=".48" stop-color="' + mid + '"/>' +
+    '<stop offset=".86" stop-color="' + light + '"/><stop offset="1" stop-color="' + mid + '"/></linearGradient>';
+
+  const defs = edge("jade", "#025451", "#00e599", "#dcff94") +
+    edge("iris", "#142479", "#9065ff", "#76fff8") +
+    '<rect id="pane" x="-205" y="-147" width="410" height="294" rx="27"/>';
+  const bands = Array(7).fill("");
+  const framesPerBand = 6;
+  const frameCount = bands.length * framesPerBand;
+  let lines = "";
+  for (let i = 0; i < frameCount; i++) {
+    const t = i / (frameCount - 1);
+    const x = 260 - 442 * t;
+    const y = 700 - 670 * t + 70 * Math.sin(Math.PI * t);
+    const angle = -65 + 102 * t;
+    const scale = .44 + 1.02 * t;
+    const transform = 'translate(' + x + ' ' + y + ') rotate(' + angle + ') scale(' + scale + ' ' + (.82 * scale) + ')';
+    const pane = '<use href="#pane" transform="' + transform + '"';
+    lines += pane + '/>';
+    bands[Math.floor(i / framesPerBand)] += pane + ' fill-opacity=".045" stroke-width="1.5"/>';
+  }
+  const wing = (gradient, transform) =>
+    '<g transform="' + transform + '">' +
+    '<g stroke="#8dadb8" stroke-opacity=".17" fill="none">' + lines + '</g>' +
+    '<g fill="url(#' + gradient + ')" stroke="url(#' + gradient + ')">' +
+    bands.map((band, i) => '<g class="band" style="--i:' + i + '">' + band + '</g>').join("") +
+    '</g></g>';
+  stage.innerHTML = '<defs>' + defs + '</defs>' + wing("jade", "translate(0 0)") + wing("iris", "translate(1600 0) scale(-1 1)");
 }
-drawTunnel();
+drawWindows();
 
 const menu = document.querySelector(".menu");
 const nav = document.querySelector("nav");
@@ -136,18 +120,23 @@ if ("IntersectionObserver" in window) {
   motion.addEventListener("change", configureMotion);
   configureMotion();
 
-  // Reveal once. Content remains visible if scripting or observation is unavailable.
+  // Start just inside the viewport. Arm offscreen items only, so a deep
+  // link or restored scroll position never flashes visible content away.
   const reveal = new IntersectionObserver(entries => {
     for (const entry of entries) {
       if (!entry.isIntersecting) continue;
-      entry.target.classList.add("arrived");
+      entry.target.classList.replace("pending", "arrived");
       reveal.unobserve(entry.target);
     }
-  }, {rootMargin: "0px 24px 24px"});
+  }, {rootMargin: "0px 0px -32px"});
   document.querySelectorAll(
     ".feature-layout > div:first-child, .slides article, .updates details, .split > div, " +
     ".split-col, .install > div, footer .wrap"
-  ).forEach(element => reveal.observe(element));
+  ).forEach(element => {
+    if (element.getBoundingClientRect().top < innerHeight) return;
+    element.classList.add("pending");
+    reveal.observe(element);
+  });
 }
 
 (() => {
